@@ -45,14 +45,20 @@
 // STATE INFO 'mainMenu':
 // - Qué hace update(): Navega menú (Start/Controles), actualiza murciélagos decorativos
 // - Qué hace draw(): Dibuja menú principal con skyline de fondo
-// - Cómo se entra: Al iniciar el juego o volver desde otros estados
-// - Cómo se sale: Enter/Space en Start → 'introStart', o desde 'gameOver'/'gameCompleted' con Esc/H
+// - Cómo se entra: Al iniciar el juego o reinicio completo
+// - Cómo se sale: Enter/Space en Start → 'characterSelect'
+//
+// STATE INFO 'characterSelect':
+// - Qué hace update(): Navega entre KEVIN y BABA (←/→ o A/D), confirma con Enter/Espacio
+// - Qué hace draw(): Dibuja pantalla de selección de personaje con previews
+// - Cómo se entra: Desde 'mainMenu' al pulsar Start
+// - Cómo se sale: Enter/Space confirma selección → 'introStart'
 //
 // STATE INFO 'introStart':
 // - Qué hace update(): Navega páginas (historia → ficha técnica), selecciona dificultad (NORMAL/HARD)
-// - Qué hace draw(): Dibuja pantalla de introducción con historia y ficha del personaje
-// - Cómo se entra: Desde 'mainMenu' al seleccionar Start
-// - Cómo se sale: Space en última página → crea Player → 'playing' con loadLevelByIndex(0)
+// - Qué hace draw(): Dibuja pantalla de introducción con historia y ficha del personaje seleccionado
+// - Cómo se entra: Desde 'characterSelect' al confirmar personaje
+// - Cómo se sale: Space en última página → crea Player con personaje seleccionado → 'playing'
 //
 // STATE INFO 'playing':
 // - Qué hace update(): 
@@ -73,7 +79,7 @@
 // - Cómo se entra: Desde 'playing' con Esc/P
 // - Cómo se sale: 
 //   - Reanudar → 'playing'
-//   - Reiniciar nivel → 'playing' con loadLevelByIndex(currentLevelIndex)
+//   - Reiniciar nivel → 'playing' (mantiene personaje)
 //   - Menú principal → 'mainMenu'
 //
 // STATE INFO 'gameOver':
@@ -81,7 +87,7 @@
 // - Qué hace draw(): Dibuja mundo congelado + overlay "GAME OVER"
 // - Cómo se entra: Desde 'playing' cuando player muere sin checkpoint activo
 // - Cómo se sale: 
-//   - R → reset() → reinicia nivel o vuelve a 'mainMenu'
+//   - R → reset() → reinicia nivel (mantiene personaje)
 //   - Esc/H → reset() → 'mainMenu'
 //
 // STATE INFO 'gameCompleted':
@@ -89,13 +95,13 @@
 // - Qué hace draw(): Dibuja pantalla de estadísticas finales
 // - Cómo se entra: Desde 'playing' al completar el nivel 3 (allLevelsCompleted = true)
 // - Cómo se sale: 
-//   - R → reinicia desde nivel 1 → 'playing'
+//   - R → reinicia desde nivel 1 (mantiene personaje) → 'playing'
 //   - Esc/H → 'mainMenu'
 //
 // FLUJO DE ESTADOS COMPLETO:
-// mainMenu → introStart → playing → [paused/gameOver/gameCompleted] → mainMenu
+// mainMenu -> characterSelect -> introStart -> playing -> [paused/gameOver/gameCompleted] -> mainMenu
 // playing → paused (Esc/P) → playing (reanudar)
-// playing → gameOver (muerte sin checkpoint) → mainMenu (R/Esc/H)
+// playing → gameOver (muerte sin checkpoint) → mainMenu (Esc/H)
 // playing → gameCompleted (nivel 3 completado) → playing (R) o mainMenu (Esc/H)
 //
 // ============================================
@@ -429,7 +435,7 @@ const DIFFICULTY_CONFIG = {
  *   - Sus proyectiles hacen 20% más daño (projectileDamageMultiplier: 1.2)
  * 
  */
-// DATOS KEVIN
+// DATOS KEVIN Y BABA
 const CHARACTER_PROFILES = {
     KEVIN: {
         name: 'KEVIN',
@@ -474,12 +480,67 @@ const CHARACTER_PROFILES = {
                 outline: '#2a2a2a'
             }
         }
+    },
+    // ============================================
+    // BABA: Segundo personaje jugable
+    // ============================================
+    // Mismas stats que Kevin para igualdad de jugabilidad, diferente apariencia visual
+    BABA: {
+        name: 'BABA',
+        tagline: 'El código es mi arma.',
+        // Mismas stats que Kevin (igualdad de jugabilidad)
+        defenseMultiplier: 0.8,
+        maxHealthBonus: 20,
+        fireRateModifier: 1.0,
+        projectileDamageMultiplier: 1.2,
+        // Colores distintos: sudadera oscura, detalle rojo, pantalones oscuros, pelo más claro
+        colors: {
+            normal: {
+                skin: '#e8d5c4',      // Piel ligeramente más oscura
+                hair: '#c9a86c',      // Pelo castaño claro/rubio oscuro
+                shirt: '#2a2a3a',     // Sudadera oscura (gris azulado)
+                shirtDark: '#1a1a2a', // Sombra de sudadera más oscura
+                pants: '#1a1a1a',     // Pantalones negros/muy oscuros
+                pantsDark: '#0a0a0a', // Sombra de pantalones
+                shoes: '#333333',     // Zapatillas oscuras
+                outline: '#1a1a1a',
+                // Detalle especial de BABA: color del acento rojo en el pecho
+                accent: '#cc3333'     // Rojo para el detalle del pecho
+            },
+            // Colores con power-up
+            powerUp: {
+                skin: '#f5e0d0',
+                hair: '#ddc080',
+                shirt: '#3a3a4a',
+                shirtDark: '#2a2a3a',
+                pants: '#2a2a2a',
+                pantsDark: '#1a1a1a',
+                shoes: '#444444',
+                outline: '#1a1a1a',
+                accent: '#ff5555'
+            },
+            // Colores invulnerable
+            invulnerable: {
+                skin: '#f0ddd0',
+                hair: '#d5b878',
+                shirt: '#3a3a4a',
+                shirtDark: '#2a2a3a',
+                pants: '#2a2a2a',
+                pantsDark: '#1a1a1a',
+                shoes: '#444444',
+                outline: '#1a1a1a',
+                accent: '#ff6666'
+            }
+        },
+        // Flag para indicar que BABA tiene barba (se usa en Player.draw)
+        hasBeard: true
     }
 };
 
 // Mantener compatibilidad con código antiguo
 const CHARACTER_CONFIG = {
-    KEVIN: CHARACTER_PROFILES.KEVIN
+    KEVIN: CHARACTER_PROFILES.KEVIN,
+    BABA: CHARACTER_PROFILES.BABA
 };
 
 /**
@@ -5103,14 +5164,24 @@ class Player {
         const bandHeight = 3;
         const bandWidth = torsoTopWidth - 4;
         const bandX = torsoTopX + 2;
-        // Color de la banda: cian para Kevin
-        const bandColor = characterProfile.name === 'KEVIN' 
-            ? (hasPowerUp ? '#00ffff' : '#00ccff')
-            : (hasPowerUp ? '#bb88ff' : '#9966ff');
+        // Color de la banda: cian para Kevin, rojo para BABA (usa accent del profile)
+        let bandColor, bandGlow;
+        if (characterProfile.name === 'KEVIN') {
+            bandColor = hasPowerUp ? '#00ffff' : '#00ccff';
+            bandGlow = '#88ffff';
+        } else if (characterProfile.name === 'BABA') {
+            // BABA: detalle rojo distintivo en el pecho
+            const accentColor = colorSet.accent || '#cc3333';
+            bandColor = hasPowerUp ? '#ff5555' : accentColor;
+            bandGlow = '#ff8888';
+        } else {
+            // Fallback para otros personajes
+            bandColor = hasPowerUp ? '#bb88ff' : '#9966ff';
+            bandGlow = '#cc99ff';
+        }
         context.fillStyle = bandColor;
         context.fillRect(bandX, bandY, bandWidth, bandHeight);
         // Brillo interior de la banda
-        const bandGlow = characterProfile.name === 'KEVIN' ? '#88ffff' : '#cc99ff';
         context.fillStyle = bandGlow;
         context.fillRect(bandX + 1, bandY + 1, bandWidth - 2, 1);
         
@@ -5140,10 +5211,16 @@ class Player {
         // Capa base del pelo (más ancha que la cabeza)
         context.fillRect(hairX, hairY, hairWidth, hairHeight);
         
-            // Mechón frontal con degradado (color según personaje)
-            const lighterHair = characterProfile.name === 'KEVIN'
-                ? (hasPowerUp ? '#33ddff' : '#33ccff')
-                : (hasPowerUp ? '#cc99ff' : '#aa88ff');
+        // Mechón frontal con degradado (color según personaje)
+        let lighterHair;
+        if (characterProfile.name === 'KEVIN') {
+            lighterHair = hasPowerUp ? '#33ddff' : '#33ccff';
+        } else if (characterProfile.name === 'BABA') {
+            // BABA: mechones más claros (castaño claro/rubio)
+            lighterHair = hasPowerUp ? '#e5c080' : '#d9b070';
+        } else {
+            lighterHair = hasPowerUp ? '#cc99ff' : '#aa88ff';
+        }
         context.fillStyle = lighterHair;
         const mechonWidth = Math.max(5, Math.floor(headWidth * 0.3));
         context.fillRect(hairX + 2, hairY - 1, mechonWidth, Math.floor(hairHeight * 0.8));
@@ -5200,9 +5277,15 @@ class Player {
             context.fillStyle = '#000000';
             context.fillRect(leftEyeX, eyeY, eyeWidth, eyeHeight);
             // Reflejo brillante en el ojo izquierdo (color según personaje)
-            const eyeReflectionColor = characterProfile.name === 'KEVIN'
-                ? (hasPowerUp ? '#00ffff' : '#00ccff')
-                : (hasPowerUp ? '#bb88ff' : '#9966ff');
+            let eyeReflectionColor;
+            if (characterProfile.name === 'KEVIN') {
+                eyeReflectionColor = hasPowerUp ? '#00ffff' : '#00ccff';
+            } else if (characterProfile.name === 'BABA') {
+                // BABA: reflejo ámbar/dorado para coincidir con su pelo
+                eyeReflectionColor = hasPowerUp ? '#ffcc66' : '#cc9933';
+            } else {
+                eyeReflectionColor = hasPowerUp ? '#bb88ff' : '#9966ff';
+            }
             context.fillStyle = eyeReflectionColor;
             context.fillRect(leftEyeX + 0.5, eyeY + 0.5, 1, 1);
             
@@ -5241,6 +5324,19 @@ class Player {
             const rightCheekX = centerX + eyeHorizontalOffset + 1 + eyeDirectionOffset;
             context.fillRect(leftCheekX, eyeY + 2, 2, 2);
             context.fillRect(rightCheekX, eyeY + 2, 2, 2);
+        }
+        
+        // Barba de BABA (línea sutil en la mandíbula)
+        if (characterProfile.hasBeard) {
+            const beardY = mouthY + 3;
+            const beardWidth = headWidth * 0.6;
+            const beardX = centerX - beardWidth / 2 + eyeDirectionOffset * 0.3;
+            // Sombra de barba (línea oscura sutil)
+            context.fillStyle = hasPowerUp ? '#9a8465' : '#8b7355';
+            context.fillRect(beardX, beardY, beardWidth, 2);
+            // Detalle de barba en las mejillas (muy sutil)
+            context.fillRect(centerX - headWidth / 2 + 2 + eyeDirectionOffset * 0.3, mouthY + 1, 2, 3);
+            context.fillRect(centerX + headWidth / 2 - 4 + eyeDirectionOffset * 0.3, mouthY + 1, 2, 3);
         }
 
         // ===== OUTLINE MEJORADO (alto contraste con todos los fondos) =====
@@ -5777,14 +5873,15 @@ class Game {
         this.showIngameHelp = false;
 
         // Sistema de estados del juego
-        // FLUJO: mainMenu → introStart → playing
-        this.state = 'mainMenu'; // 'mainMenu' | 'introStart' | 'playing' | 'paused' | 'gameOver' | 'gameCompleted'
+        // FLUJO: mainMenu -> characterSelect -> introStart -> playing
+        this.state = 'mainMenu'; // 'mainMenu' | 'characterSelect' | 'introStart' | 'playing' | 'paused' | 'gameOver' | 'gameCompleted'
         this.introShown = false; // Controla si ya se mostró la pantalla de entrada (solo una vez por sesión)
         // INTRO START: páginas historia + ficha
         this.introPage = 0; // 0 = historia, 1 = ficha técnica
         
-        // Sistema de personaje (siempre Kevin)
-        this.selectedCharacter = 'KEVIN'; // Siempre 'KEVIN' (único personaje disponible)
+        // Sistema de selección de personaje (KEVIN o BABA)
+        this.selectedCharacter = 'KEVIN'; // 'KEVIN' | 'BABA'
+        this.characterSelectIndex = 0; // 0 = KEVIN, 1 = BABA (para la pantalla de selección)
         
         // Sistema de selección de dificultad
         this.difficulty = 'NORMAL'; // 'NORMAL' | 'HARD'
@@ -5979,6 +6076,196 @@ class Game {
         console.log('[LEVEL] Nivel', index, 'cargado exitosamente');
     }
 
+
+    /**
+     * Dibuja la pantalla de selección de personaje.
+     * @param {CanvasRenderingContext2D} context - Contexto 2D del canvas
+     */
+    drawCharacterSelect(context) {
+        // Fondo oscurecido (skyline nocturno)
+        this.drawUrbanBackground(context);
+        
+        // Dibujar murciélagos decorativos en el fondo
+        context.fillStyle = 'rgba(0, 255, 255, 0.4)';
+        for (const bat of bats) {
+            const batScreenX = bat.x - (this.cameraX || 0) * SKY_PARALLAX_FACTOR;
+            let adjustedBatX = batScreenX;
+            while (adjustedBatX < -20) adjustedBatX += LEVEL_WIDTH;
+            while (adjustedBatX > this.width + 20) adjustedBatX -= LEVEL_WIDTH;
+            
+            const batY = bat.baseY + Math.sin(bat.sinePhase) * BAT_SINE_AMPLITUDE;
+            
+            if (adjustedBatX >= -20 && adjustedBatX <= this.width + 20 && batY >= 0 && batY <= this.height) {
+                const wingSize = 4;
+                const bodySize = 2;
+                context.fillRect(adjustedBatX - bodySize / 2, batY - bodySize / 2, bodySize, bodySize);
+                context.beginPath();
+                context.moveTo(adjustedBatX, batY);
+                context.lineTo(adjustedBatX - wingSize, batY - wingSize);
+                context.lineTo(adjustedBatX - wingSize * 0.7, batY);
+                context.closePath();
+                context.fill();
+                context.beginPath();
+                context.moveTo(adjustedBatX, batY);
+                context.lineTo(adjustedBatX + wingSize, batY - wingSize);
+                context.lineTo(adjustedBatX + wingSize * 0.7, batY);
+                context.closePath();
+                context.fill();
+            }
+        }
+        
+        // Overlay oscuro semi-transparente
+        context.fillStyle = COLORS.MSG_OVERLAY_SEMI;
+        context.fillRect(0, 0, this.width, this.height);
+        
+        const centerX = this.width / 2;
+        const centerY = this.height / 2;
+        
+        // Título "SELECCIONA TU PERSONAJE"
+        context.fillStyle = COLORS.HUD_HIGHLIGHT_COLOR;
+        context.font = 'bold 42px "Courier New", monospace';
+        context.textAlign = 'center';
+        context.textBaseline = 'top';
+        context.shadowBlur = 15;
+        context.shadowColor = COLORS.HUD_HIGHLIGHT_COLOR;
+        context.fillText('SELECCIONA TU PERSONAJE', centerX, 60);
+        context.shadowBlur = 0;
+        
+        // Dimensiones de las previews
+        const previewWidth = 180;
+        const previewHeight = 300;
+        const previewSpacing = 100;
+        
+        // Posiciones de las dos zonas de preview
+        const leftPreviewX = centerX - previewWidth - previewSpacing / 2;
+        const rightPreviewX = centerX + previewSpacing / 2;
+        const previewY = 140;
+        
+        // ============================================
+        // PREVIEW DE KEVIN (izquierda)
+        // ============================================
+        const kevinSelected = this.characterSelectIndex === 0;
+        this.drawCharacterPreview(context, leftPreviewX, previewY, previewWidth, previewHeight, 'KEVIN', kevinSelected);
+        
+        // ============================================
+        // PREVIEW DE BABA (derecha)
+        // ============================================
+        const babaSelected = this.characterSelectIndex === 1;
+        this.drawCharacterPreview(context, rightPreviewX, previewY, previewWidth, previewHeight, 'BABA', babaSelected);
+        
+        // Indicadores de navegación (flechas)
+        context.fillStyle = COLORS.HUD_HIGHLIGHT_COLOR;
+        context.font = 'bold 48px "Courier New", monospace';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        
+        // Flecha izquierda
+        const arrowY = previewY + previewHeight / 2;
+        context.globalAlpha = kevinSelected ? 1.0 : 0.4;
+        context.fillText('◄', leftPreviewX - 50, arrowY);
+        
+        // Flecha derecha
+        context.globalAlpha = babaSelected ? 1.0 : 0.4;
+        context.fillText('►', rightPreviewX + previewWidth + 50, arrowY);
+        context.globalAlpha = 1.0;
+        
+        // Instrucciones
+        context.fillStyle = COLORS.HUD_TEXT_COLOR;
+        context.font = '20px "Courier New", monospace';
+        context.textAlign = 'center';
+        context.fillText('← / → o A / D: Elegir personaje', centerX, this.height - 90);
+        context.fillText('Enter o Espacio: Confirmar', centerX, this.height - 60);
+        
+        // Indicador del personaje actualmente seleccionado
+        const selectedName = this.characterSelectIndex === 0 ? 'KEVIN' : 'BABA';
+        context.fillStyle = COLORS.HUD_HIGHLIGHT_COLOR;
+        context.font = 'bold 24px "Courier New", monospace';
+        context.shadowBlur = 8;
+        context.shadowColor = COLORS.HUD_HIGHLIGHT_COLOR;
+        context.fillText(`[ ${selectedName} ]`, centerX, this.height - 130);
+        context.shadowBlur = 0;
+    }
+    
+    /**
+     * Dibuja la preview de un personaje en la pantalla de selección.
+     * @param {CanvasRenderingContext2D} context - Contexto 2D del canvas
+     * @param {number} x - Posición X de la preview
+     * @param {number} y - Posición Y de la preview
+     * @param {number} width - Ancho de la preview
+     * @param {number} height - Alto de la preview
+     * @param {string} characterType - Tipo de personaje ('KEVIN' o 'BABA')
+     * @param {boolean} isSelected - Si está seleccionado actualmente
+     */
+    drawCharacterPreview(context, x, y, width, height, characterType, isSelected) {
+        const profile = CHARACTER_PROFILES[characterType];
+        if (!profile) return;
+        
+        // Marco de la preview
+        context.save();
+        
+        // Fondo del marco
+        context.fillStyle = 'rgba(0, 20, 40, 0.8)';
+        context.fillRect(x, y, width, height);
+        
+        // Borde del marco (neón si está seleccionado)
+        if (isSelected) {
+            context.strokeStyle = COLORS.HUD_HIGHLIGHT_COLOR;
+            context.lineWidth = 4;
+            context.shadowBlur = 15;
+            context.shadowColor = COLORS.HUD_HIGHLIGHT_COLOR;
+        } else {
+            context.strokeStyle = 'rgba(100, 100, 100, 0.6)';
+            context.lineWidth = 2;
+            context.shadowBlur = 0;
+        }
+        context.strokeRect(x, y, width, height);
+        context.shadowBlur = 0;
+        
+        // Nombre del personaje
+        context.fillStyle = isSelected ? COLORS.HUD_HIGHLIGHT_COLOR : '#888888';
+        context.font = `bold 24px "Courier New", monospace`;
+        context.textAlign = 'center';
+        context.textBaseline = 'top';
+        context.fillText(profile.name, x + width / 2, y + 15);
+        
+        // Dibujar el personaje en el centro del marco
+        const characterScale = 2.5; // Escalar el personaje para que sea más visible
+        const scaledWidth = PLAYER_WIDTH * characterScale;
+        const scaledHeight = PLAYER_HEIGHT * characterScale;
+        const characterX = x + (width - scaledWidth) / 2;
+        const characterY = y + 60;
+        
+        // Crear un Player temporal para dibujar la preview
+        const previewPlayer = new Player(
+            characterX, 
+            characterY, 
+            scaledWidth, 
+            scaledHeight, 
+            'NORMAL', 
+            null,
+            profile
+        );
+        previewPlayer.facingDirection = 1;
+        previewPlayer.onGround = true;
+        
+        // Dibujar el personaje
+        previewPlayer.draw(context);
+        
+        // Tagline del personaje
+        context.fillStyle = isSelected ? 'rgba(150, 220, 255, 0.9)' : 'rgba(150, 150, 150, 0.7)';
+        context.font = `italic 14px "Courier New", monospace`;
+        context.textAlign = 'center';
+        context.fillText(`"${profile.tagline}"`, x + width / 2, y + height - 50);
+        
+        // Indicador "SELECCIONADO" si está seleccionado
+        if (isSelected) {
+            context.fillStyle = COLORS.HUD_HIGHLIGHT_COLOR;
+            context.font = `bold 16px "Courier New", monospace`;
+            context.fillText('★ SELECCIONADO ★', x + width / 2, y + height - 25);
+        }
+        
+        context.restore();
+    }
 
     /**
      * Dibuja el menú principal del juego.
@@ -6543,15 +6830,15 @@ class Game {
         context.fillText('URBAN ADVENTURE', centerX, titleY);
         context.shadowBlur = 0;
         
-        // INTRO START: Dibujar el sprite grande de Kevin
-        // Dibujar Kevin (versión grande) en el centro
+        // INTRO START: Dibujar el sprite grande del personaje seleccionado
+        // Dibujar el personaje (versión grande) en el centro
         const characterY = centerY - 50;
         const characterScale = 2.5; // Hacer el personaje más grande
         const scaledWidth = PLAYER_WIDTH * characterScale;
         const scaledHeight = PLAYER_HEIGHT * characterScale;
         
-        // Crear un Player temporal para dibujar a Kevin
-        const kevinProfile = CHARACTER_PROFILES.KEVIN;
+        // Obtener el perfil del personaje seleccionado
+        const characterProfile = CHARACTER_PROFILES[this.selectedCharacter] || CHARACTER_PROFILES.KEVIN;
         const previewPlayer = new Player(
             centerX - scaledWidth / 2, 
             characterY - scaledHeight / 2, 
@@ -6559,19 +6846,28 @@ class Game {
             scaledHeight, 
             'NORMAL', 
             null,
-            kevinProfile
+            characterProfile
         );
         previewPlayer.facingDirection = 1;
         previewPlayer.onGround = true;
         
-        // Dibujar el personaje (Kevin)
+        // Dibujar el personaje seleccionado
         previewPlayer.draw(context);
         
-        // Perfil de Kevin
-        const profile = {
-            story: "KEVIN, un héroe urbano, debe cruzar la ciudad para entregar unos datos críticos al máster AI4Devs antes de que sea demasiado tarde.",
-            statsText: "Vida: 100.\nArma: básica, fiable.\nEstilo: equilibrado, ideal para aprender los controles."
-        };
+        // Perfil con historia y stats según el personaje seleccionado
+        let profile;
+        if (this.selectedCharacter === 'BABA') {
+            profile = {
+                story: "BABA, desarrollador veterano y hacker ético, debe infiltrarse en la ciudad nocturna para asegurar la entrega de datos críticos al máster AI4Devs.",
+                statsText: "Vida: 120.\nArma: estándar, precisa.\nEstilo: equilibrado, con experiencia de combate."
+            };
+        } else {
+            // KEVIN por defecto
+            profile = {
+                story: "KEVIN, un héroe urbano, debe cruzar la ciudad para entregar unos datos críticos al máster AI4Devs antes de que sea demasiado tarde.",
+                statsText: "Vida: 120.\nArma: básica, fiable.\nEstilo: equilibrado, ideal para aprender los controles."
+            };
+        }
         
         // Texto de contexto según la página actual
         context.fillStyle = COLORS.MSG_TEXT_PRIMARY;
@@ -8707,6 +9003,53 @@ class Game {
         // UI CLEANUP: visibilidad panel controles menú
         this.updateControlsPanelVisibility();
         
+        // ============================================
+        // ESTADO: SELECCIÓN DE PERSONAJE
+        // ============================================
+        if (this.state === 'characterSelect') {
+            // Actualizar murciélagos decorativos de fondo
+            const dtFactor = deltaTime / 16.67;
+            for (const bat of bats) {
+                bat.x += bat.speed * dtFactor;
+                if (bat.x < 0) {
+                    bat.x = LEVEL_WIDTH;
+                    bat.baseY = 80 + Math.random() * 100;
+                } else if (bat.x > LEVEL_WIDTH) {
+                    bat.x = 0;
+                    bat.baseY = 80 + Math.random() * 100;
+                }
+                bat.sinePhase += BAT_SINE_SPEED * dtFactor;
+                if (bat.sinePhase > Math.PI * 2) {
+                    bat.sinePhase -= Math.PI * 2;
+                }
+            }
+            
+            // Navegación entre personajes con flechas izquierda/derecha o A/D
+            if (this.input.isKeyJustPressed('ArrowLeft') || this.input.isKeyJustPressed('KeyA')) {
+                this.characterSelectIndex = (this.characterSelectIndex - 1 + 2) % 2;
+            }
+            if (this.input.isKeyJustPressed('ArrowRight') || this.input.isKeyJustPressed('KeyD')) {
+                this.characterSelectIndex = (this.characterSelectIndex + 1) % 2;
+            }
+            
+            // Confirmar selección con Enter o Espacio
+            // characterSelect -> introStart (tras elegir personaje)
+            if (this.input.isKeyJustPressed('Enter') || this.input.isKeyJustPressed('Space')) {
+                // Fijar el personaje seleccionado según el índice
+                this.selectedCharacter = this.characterSelectIndex === 0 ? 'KEVIN' : 'BABA';
+                console.log('[STATE] characterSelect → introStart | Personaje:', this.selectedCharacter);
+                // Ocultar panel de controles al salir de la selección
+                const controlsPanel = document.getElementById('controls-panel');
+                if (controlsPanel) controlsPanel.style.display = 'none';
+                // characterSelect -> introStart/playing (continúa el flujo normal)
+                this.introPage = 0;
+                this.state = 'introStart';
+            }
+            
+            this.input.clearPressedKeys();
+            // FREEZE FIX: NO hacer return - el draw() debe ejecutarse
+        }
+        
         // Manejar estado de menú principal
         if (this.state === 'mainMenu') {
             // POLISH: murciélagos de fondo más visibles - actualizar murciélagos en el menú
@@ -8750,15 +9093,14 @@ class Game {
                 // UI: highlight y toggle desde menú canvas
                 if (this.input.isKeyJustPressed('Enter') || this.input.isKeyJustPressed('Space')) {
                     if (this.mainMenuIndex === 0) {
-                        // Start: ir directamente a introStart (Kevin es el único personaje)
+                        // mainMenu -> characterSelect (al pulsar START)
                         // UI: toggle panel de controles (click/teclado)
                         // Ocultar panel al salir del menú
                         const controlsPanel = document.getElementById('controls-panel');
                         if (controlsPanel) controlsPanel.style.display = 'none';
-                        // Asegurar que Kevin está seleccionado
-                        this.selectedCharacter = 'KEVIN';
-                        this.introPage = 0;
-                        this.state = 'introStart';
+                        console.log('[STATE] mainMenu → characterSelect');
+                        this.characterSelectIndex = 0; // Resetear selección al entrar
+                        this.state = 'characterSelect';
                     } else if (this.mainMenuIndex === 1) {
                         // UI: highlight y toggle desde menú canvas
                         // UI: toggle panel de controles (click/teclado)
@@ -8795,9 +9137,10 @@ class Game {
                 } else {
                     // Si ya está en la última página (1), empezar el juego
                     this.introShown = true;
-                    // Crear el jugador con Kevin (único personaje disponible) y la dificultad
-                    this.selectedCharacter = 'KEVIN'; // Siempre Kevin
-                    const characterProfile = CHARACTER_PROFILES.KEVIN;
+                    // Crear el jugador con el personaje seleccionado y la dificultad
+                    // El personaje ya fue seleccionado en characterSelect, NO sobrescribir
+                    const characterProfile = CHARACTER_PROFILES[this.selectedCharacter] || CHARACTER_PROFILES.KEVIN;
+                    console.log('[PLAYER] Creando jugador:', this.selectedCharacter);
                     this.player = new Player(0, 0, PLAYER_WIDTH, PLAYER_HEIGHT, this.difficulty, this, characterProfile);
                     // FIX BLOQUEO CONGELAMIENTO: Asegurar que todos los flags estén correctamente inicializados antes de cambiar estado
                     this.isGameOver = false;
@@ -8846,9 +9189,9 @@ class Game {
                 this.input.clearPressedKeys();
                 // FREEZE FIX: NO hacer return - dejar que el frame termine normalmente
             }
-            // H o Esc - Volver al menú principal
+            // H o Esc - Volver a selección de personaje (reset completo)
             else if (this.input.isKeyJustPressed('KeyH') || this.input.isKeyJustPressed('Escape')) {
-                console.log('[STATE] gameCompleted → mainMenu (tecla H/Esc)');
+                console.log('[STATE] gameCompleted → characterSelect (tecla H/Esc)');
                 // Resetear contadores
                 this.totalDeaths = 0;
                 this.totalEnemiesDefeated = 0;
@@ -8862,9 +9205,11 @@ class Game {
                     sfxNight.currentTime = 0;
                     isNightPlaying = false;
                 }
+                // Reinicio completo: volver al menú principal
                 this.state = 'mainMenu';
                 this.running = true; // FREEZE FIX
                 this.mainMenuIndex = 0;
+                this.characterSelectIndex = 0; // Resetear selección de personaje
                 this.showControls = false;
                 this.difficultySelectIndex = 0;
                 this.difficulty = 'NORMAL';
@@ -8967,10 +9312,11 @@ class Game {
                         this.totalEnemiesDefeated = 0;
                         this.totalChipsCollected = 0;
                         this.maxComboAchieved = 0;
+                        // Reinicio completo: volver al menú principal
                         this.state = 'mainMenu';
                         this.mainMenuIndex = 0;
+                        this.characterSelectIndex = 0; // Resetear selección de personaje
                         this.showControls = false;
-                        this.selectedCharacter = 'KEVIN';
                         this.difficultySelectIndex = 0;
                         this.difficulty = 'NORMAL';
                         this.introShown = false; // Resetear para que se muestre la entrada de nuevo
@@ -9060,14 +9406,25 @@ class Game {
             }
             
             if (this.input.isKeyJustPressed('KeyR')) {
-                console.log('[STATE] gameOver → reset (tecla R)');
-                this.reset();
+                // R en gameOver: reiniciar nivel MANTENIENDO el personaje seleccionado
+                console.log('[STATE] gameOver → reiniciar nivel (tecla R) - Personaje:', this.selectedCharacter);
+                // Limpiar flags de game over
+                this.isGameOver = false;
+                this.levelCompleted = false;
+                this.levelCompleted100Percent = false;
+                this.state = 'playing';
+                this.running = true;
+                // Limpiar efectos temporales
+                this.projectiles = [];
+                this.floatingTexts = [];
+                // Recargar el nivel actual manteniendo el personaje
+                this.loadLevelByIndex(this.currentLevelIndex);
                 this.input.clearPressedKeys();
                 // FREEZE FIX: NO hacer return aquí, dejar que el frame actual termine
             }
-            // FIX BLOQUEO ESTADO: Permitir volver al menú con Esc o H desde gameOver
+            // FIX BLOQUEO ESTADO: Permitir volver al menú con Esc o H desde gameOver (reset completo)
             else if (this.input.isKeyJustPressed('Escape') || this.input.isKeyJustPressed('KeyH')) {
-                console.log('[STATE] gameOver → reset/mainMenu (tecla Esc/H)');
+                console.log('[STATE] gameOver → characterSelect (tecla Esc/H)');
                 this.reset();
                 this.input.clearPressedKeys();
                 // FREEZE FIX: NO hacer return aquí
@@ -10870,13 +11227,19 @@ class Game {
             context.clearRect(0, 0, this.width, this.height);
             
             // Validar estado
-            const validStates = ['mainMenu', 'introStart', 'playing', 'paused', 'gameOver', 'gameCompleted'];
+            const validStates = ['mainMenu', 'characterSelect', 'introStart', 'playing', 'paused', 'gameOver', 'gameCompleted'];
             if (!validStates.includes(this.state)) {
                 console.error('[DRAW] Estado inválido:', this.state, '- dibujando mainMenu como fallback');
                 this.state = 'mainMenu';
             }
         } catch (error) {
             console.error('[DRAW] Error en protecciones iniciales:', error);
+            return;
+        }
+        
+        // Si estamos en pantalla de selección de personaje
+        if (this.state === 'characterSelect') {
+            this.drawCharacterSelect(context);
             return;
         }
         
@@ -11579,7 +11942,7 @@ class Game {
      * @param {number} x - Posición X del centro del icono
      * @param {number} y - Posición Y del centro del icono
      * @param {number} size - Tamaño del icono
-     * @param {string} characterType - Tipo de personaje (siempre 'KEVIN')
+     * @param {string} characterType - Tipo de personaje ('KEVIN' o 'BABA')
      */
     drawCharacterIcon(context, x, y, size, characterType, gameTime = 0) {
         context.save();
@@ -11591,11 +11954,14 @@ class Game {
         context.translate(x, y);
         context.scale(heartbeatScale, heartbeatScale);
         
-        // Colores de Kevin (único personaje disponible)
-        const skinColor = COLORS.PLAYER_SKIN;
-        const hairColor = COLORS.PLAYER_HAIR;
-        const shirtColor = COLORS.PLAYER_SHIRT;
-        const pantsColor = COLORS.PLAYER_PANTS;
+        // Obtener colores según el personaje seleccionado
+        const profile = CHARACTER_PROFILES[characterType] || CHARACTER_PROFILES.KEVIN;
+        const colors = profile.colors.normal;
+        
+        const skinColor = colors.skin;
+        const hairColor = colors.hair;
+        const shirtColor = colors.shirt;
+        const pantsColor = colors.pants;
         
         // Escala para el mini icono (más pequeño que el personaje real)
         const scale = size / 40; // Basado en PLAYER_WIDTH = 40
@@ -11627,6 +11993,15 @@ class Game {
         context.fillRect(bodyX, bodyY, bodyWidth, bodyHeight);
         context.strokeRect(bodyX, bodyY, bodyWidth, bodyHeight);
         
+        // Detalle especial de BABA: acento rojo en el pecho
+        if (characterType === 'BABA' && colors.accent) {
+            const accentY = bodyY + 3 * scale;
+            const accentWidth = 4 * scale;
+            const accentHeight = 2 * scale;
+            context.fillStyle = colors.accent;
+            context.fillRect(-accentWidth / 2, accentY, accentWidth, accentHeight);
+        }
+        
         // Piernas (pantalones)
         const legWidth = 4 * scale;
         const legHeight = 12 * scale;
@@ -11640,6 +12015,15 @@ class Game {
         // Pierna derecha
         context.fillRect(bodyX - legsBaseX - legWidth, bodyY + bodyHeight, legWidth, legHeight);
         context.strokeRect(bodyX - legsBaseX - legWidth, bodyY + bodyHeight, legWidth, legHeight);
+        
+        // Barba de BABA (si tiene)
+        if (profile.hasBeard) {
+            const beardY = headY + headHeight - 2 * scale;
+            const beardWidth = headWidth * 0.6;
+            const beardHeight = 2 * scale;
+            context.fillStyle = '#8b7355'; // Color marrón para la barba
+            context.fillRect(-beardWidth / 2, beardY, beardWidth, beardHeight);
+        }
         
         context.restore();
     }
@@ -12597,11 +12981,12 @@ class Game {
             this.characterUsed = null;
             
             // FREEZE FIX: Resetear TODOS los flags de estado
+            // Reinicio completo: volver al menú principal
             this.state = 'mainMenu';
             this.running = true; // CRÍTICO: Siempre asegurar que running esté en true
             this.mainMenuIndex = 0;
+            this.characterSelectIndex = 0; // Resetear selección de personaje
             this.showControls = false;
-            this.selectedCharacter = 'KEVIN';
             this.difficultySelectIndex = 0;
             this.difficulty = 'NORMAL';
             this.introShown = false; // Resetear para que se muestre la entrada de nuevo
@@ -13139,7 +13524,7 @@ function gameLoop(timestamp, game, context) {
         // El juego NUNCA debe quedarse sin actualizar/dibujar independientemente del estado
         // Cada estado tiene su propia lógica de update() y draw() que debe ejecutarse
         
-        const validStates = ['mainMenu', 'introStart', 'playing', 'paused', 'gameOver', 'gameCompleted'];
+        const validStates = ['mainMenu', 'characterSelect', 'introStart', 'playing', 'paused', 'gameOver', 'gameCompleted'];
         
         // Verificar que el estado sea válido
         if (!validStates.includes(game.state)) {
