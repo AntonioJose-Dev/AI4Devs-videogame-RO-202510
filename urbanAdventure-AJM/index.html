@@ -3,7 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Urban Adventure</title>
+    <meta name="description" content="Urban Adventure - Los misterios de AI4Devs. Juego 2D de plataformas desarrollado con JavaScript vanilla y Canvas.">
+    <meta name="author" content="AI4Devs Master">
+    <title>Urban Adventure - Los misterios de AI4Devs</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -14,15 +16,13 @@
     <main>
         <!-- Contenedor principal del juego -->
         <div id="gameContainer">
-            <canvas id="gameCanvas" width="1200" height="700" aria-label="Canvas del juego Urban Adventure"></canvas>
+            <canvas id="gameCanvas" width="1200" height="700" aria-label="Área de juego de Urban Adventure - Los misterios de AI4Devs. Usa teclado para controlar." tabindex="0"></canvas>
             <!-- El HUD se puede dibujar sobre el canvas o en un contenedor separado -->
             <div id="hudContainer" aria-hidden="true"></div>
         </div>
 
-        <!-- Sección de controles -->
-        <!-- UI CLEANUP: visibilidad panel controles menú -->
-        <!-- UI: panel de controles desplegable -->
-        <button id="btn-controls" style="cursor: pointer;">CONTROLES</button>
+        <!-- Panel desplegable de controles del juego -->
+        <button id="btn-controls">CONTROLES</button>
         <section id="controls-panel">
             <h2>Controles</h2>
             <ul>
@@ -38,8 +38,7 @@
     </main>
 
     <footer>
-        <!-- UI CLEANUP: footer actualizado -->
-        <p>Urban Adventure – 2025</p>
+        <p>Urban Adventure – AI4Devs Master 2025</p>
     </footer>
 
     <script src="main.js"></script>

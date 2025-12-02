@@ -1,216 +1,76 @@
 'use strict';
 
-// ============================================
-// ARQUITECTURA ACTUAL - DOCUMENTACIÓN COMPLETA
-// ============================================
-// 
-// RESUMEN DEL PROYECTO:
-// - Juego 2D completo en JavaScript vanilla + canvas
-// - 3 niveles progresivos (LEVEL_1, LEVEL_2, LEVEL_3)
-// - Sistema de estados, HUD, sonidos, partículas, efectos
-// - Estructura monolítica: todo el código en main.js
-//
-// ============================================
-// CLASES PRINCIPALES
-// ============================================
-// - InputHandler (línea ~1649): Maneja entrada de teclado (una sola instancia, siempre activa)
-// - Particle (línea ~1763): Partículas de efectos visuales
-// - PowerUpRing (línea ~1816): Anillos expansivos de power-ups
-// - Platform (línea ~1920): Plataformas del nivel
-// - Projectile (línea ~2224): Proyectiles del jugador y enemigos
-// - Collectible (línea ~2439): Chips coleccionables (el último es master chip)
-// - BackgroundNpc (línea ~2659): NPCs decorativos de fondo
-// - Enemy (línea ~2844): Enemigos del juego (basic, tank, fast, boss)
-// - PowerUpBox (línea ~3723): Cajas de power-ups (health, fastShot, damageBoost, shield)
-// - Player (línea ~3968): Jugador principal con sistema de vidas/salud
-// - Checkpoint (línea ~5351): Puntos de control para respawn
-// - Game (línea ~5518): Clase principal que gestiona el juego completo
-//
-// ============================================
-// INICIALIZACIÓN Y GAME LOOP
-// ============================================
-// - initGame() (línea ~12804): Función de inicialización
-//   - Crea instancia de Game (línea ~12813)
-//   - Inicia gameLoop con requestAnimationFrame (línea ~12851-12854)
-// - gameLoop() (línea ~12749): Bucle principal del juego
-//   - CRÍTICO: SIEMPRE llama a requestAnimationFrame al final (nunca se detiene)
-//   - Durante 'playing': SIEMPRE ejecuta update() y draw() (independientemente de running)
-//   - Para otros estados: respeta el flag running
-//   - Valida deltaTime y lo limita a máximo 100ms para evitar saltos
-//
-// ============================================
-// ESTADOS DEL JUEGO (this.state)
-// ============================================
-// 
-// STATE INFO 'mainMenu':
-// - Qué hace update(): Navega menú (Start/Controles), actualiza murciélagos decorativos
-// - Qué hace draw(): Dibuja menú principal con skyline de fondo
-// - Cómo se entra: Al iniciar el juego o reinicio completo
-// - Cómo se sale: Enter/Space en Start → 'characterSelect'
-//
-// STATE INFO 'characterSelect':
-// - Qué hace update(): Navega entre KEVIN y BABA (←/→ o A/D), confirma con Enter/Espacio
-// - Qué hace draw(): Dibuja pantalla de selección de personaje con previews
-// - Cómo se entra: Desde 'mainMenu' al pulsar Start
-// - Cómo se sale: Enter/Space confirma selección → 'introStart'
-//
-// STATE INFO 'introStart':
-// - Qué hace update(): Navega páginas (historia → ficha técnica), selecciona dificultad (NORMAL/HARD)
-// - Qué hace draw(): Dibuja pantalla de introducción con historia y ficha del personaje seleccionado
-// - Cómo se entra: Desde 'characterSelect' al confirmar personaje
-// - Cómo se sale: Space en última página → crea Player con personaje seleccionado → 'playing'
-//
-// STATE INFO 'playing':
-// - Qué hace update(): 
-//   - Actualiza jugador, enemigos, proyectiles, partículas, cámara
-//   - Detecta colisiones, game over, nivel completado
-//   - Procesa input para pausa (Esc/P), ayuda (H), reinicio (R)
-// - Qué hace draw(): Dibuja todo el mundo del juego (fondo, plataformas, entidades, HUD)
-// - Cómo se entra: Desde 'introStart' o al cargar/reiniciar nivel
-// - Cómo se sale: 
-//   - Esc/P → 'paused'
-//   - Muerte sin checkpoint → 'gameOver'
-//   - Completar nivel 3 → 'gameCompleted'
-//   - Reinicio completo → 'mainMenu'
-//
-// STATE INFO 'paused':
-// - Qué hace update(): Navega menú de pausa (Reanudar/Reiniciar nivel/Menú principal/Guía)
-// - Qué hace draw(): Dibuja mundo congelado + menú de pausa encima
-// - Cómo se entra: Desde 'playing' con Esc/P
-// - Cómo se sale: 
-//   - Reanudar → 'playing'
-//   - Reiniciar nivel → 'playing' (mantiene personaje)
-//   - Menú principal → 'mainMenu'
-//
-// STATE INFO 'gameOver':
-// - Qué hace update(): Procesa input R/Esc/H para reiniciar o volver al menú
-// - Qué hace draw(): Dibuja mundo congelado + overlay "GAME OVER"
-// - Cómo se entra: Desde 'playing' cuando player muere sin checkpoint activo
-// - Cómo se sale: 
-//   - R → reset() → reinicia nivel (mantiene personaje)
-//   - Esc/H → reset() → 'mainMenu'
-//
-// STATE INFO 'gameCompleted':
-// - Qué hace update(): Procesa input R/Esc/H para reiniciar o volver al menú
-// - Qué hace draw(): Dibuja pantalla de estadísticas finales
-// - Cómo se entra: Desde 'playing' al completar el nivel 3 (allLevelsCompleted = true)
-// - Cómo se sale: 
-//   - R → reinicia desde nivel 1 (mantiene personaje) → 'playing'
-//   - Esc/H → 'mainMenu'
-//
-// FLUJO DE ESTADOS COMPLETO:
-// mainMenu -> characterSelect -> introStart -> playing -> [paused/gameOver/gameCompleted] -> mainMenu
-// playing → paused (Esc/P) → playing (reanudar)
-// playing → gameOver (muerte sin checkpoint) → mainMenu (Esc/H)
-// playing → gameCompleted (nivel 3 completado) → playing (R) o mainMenu (Esc/H)
-//
-// ============================================
-// GESTIÓN DE NIVELES
-// ============================================
-// - loadLevelByIndex(index) (línea ~5780): Carga nivel por índice (0-2)
-//   - Resetea isGameOver, levelCompleted
-//   - Establece state = 'playing' (excepto si está en introStart/gameCompleted)
-//   - Llama a loadLevel() con datos del nivel
-// - loadLevel(levelData) (línea ~6677): Carga datos específicos de nivel
-//   - Crea plataformas, enemigos, powerUpBoxes, collectibles, checkpoints
-//   - Resetea posición del jugador y flags del nivel
-//   - Configura goalArea para detectar final de nivel
-//
-// TRANSICIÓN ENTRE NIVELES:
-// - Al completar nivel (player colisiona con goalArea):
-//   - Si currentLevelIndex < 2: levelCompleted = true, espera input N para siguiente nivel
-//   - Si currentLevelIndex === 2: allLevelsCompleted = true, state = 'gameCompleted'
-// - Cambio de nivel: loadLevelByIndex(nextIndex) → resetea flags → carga nuevo nivel
-//
-// ============================================
-// GAME LOOP + RUNNING + FREEZES
-// ============================================
-// 
-// POTENCIAL FREEZE 1: gameLoop con running = false durante playing
-// - CAUSA: Si running es false durante 'playing', update() puede no ejecutarse
-// - FIX APLICADO: En gameLoop, durante 'playing' SIEMPRE ejecuta update/draw y fuerza running = true
-// - UBICACIÓN: gameLoop() línea ~12780-12784
-//
-// POTENCIAL FREEZE 2: Return temprano en update() durante playing
-// - CAUSA: Return temprano en update() puede bloquear actualización del juego
-// - FIX APLICADO: Durante 'playing', nunca retornar temprano que bloquee la actualización
-// - UBICACIÓN: Game.update() línea ~8452-8460
-//
-// POTENCIAL FREEZE 3: showHelp bloqueando update durante playing
-// - CAUSA: showHelp puede causar return temprano que bloquea toda la actualización
-// - FIX APLICADO: showHelp nunca debe bloquear durante 'playing', se usa showIngameHelp
-// - UBICACIÓN: Game.update() línea ~8806-8814
-//
-// POTENCIAL FREEZE 4: levelCompleted bloqueando actualización
-// - CAUSA: Return temprano cuando levelCompleted está en true
-// - FIX APLICADO: Durante 'playing', NO hacer return aunque levelCompleted esté en true
-// - UBICACIÓN: Game.update() línea ~8858-8909
-//
-// CONDICIONES QUE DEBEN NUNCA BLOQUEAR UPDATE/DRAW DURANTE 'playing':
-// - running === false → FIX: forzar running = true
-// - levelCompleted === true → FIX: continuar actualización, solo bloquear input
-// - showHelp === true → FIX: forzar showHelp = false durante playing
-//
-// ============================================
-// INPUT Y CONTROLES
-// ============================================
-// 
-// INPUT HANDLER:
-// - Se crea UNA sola vez en Game.constructor() (línea ~5533)
-// - Los event listeners se registran en InputHandler.setupListeners() (línea ~1609)
-// - Los listeners PERMANECEN ACTIVOS durante toda la vida del juego
-// - NO se eliminan ni sobrescriben al cambiar de estado o nivel
-// - CRÍTICO: InputHandler es GLOBAL y siempre escucha eventos
-//
-// CONTROLES POR ESTADO:
-// - mainMenu: Flechas/W/S (navegar), Enter/Space (seleccionar)
-// - introStart: Flechas/W/S (dificultad), Space (siguiente página/iniciar)
-// - playing: Flechas/A/D (movimiento), Space/W/↑ (salto), ↓/S (drop-through),
-//            K (disparo), R (reiniciar nivel), N (siguiente nivel), H (ayuda), Esc/P (pausa)
-// - paused: Flechas/W/S (navegar menú), Enter/Space (seleccionar), Esc (reanudar)
-// - gameOver: R (reiniciar), Esc/H (menú principal)
-// - gameCompleted: R (reiniciar nivel 1), Esc/H (menú principal)
-//
-// ============================================
-// PLAN DE ESTABILIZACIÓN
-// ============================================
-// 
-// OBJETIVO: Que TODO el juego (3 niveles) funcione sin freezes ni pantallas negras
-//
-// 1) GARANTIZAR UPDATE/DRAW SIEMPRE EN 'playing':
-//    - Durante 'playing', SIEMPRE ejecutar update() y draw() sin excepciones
-//    - Forzar running = true durante 'playing'
-//    - Nunca hacer return temprano que bloquee la actualización del juego
-//
-// 2) SIMPLIFICAR ESTADOS:
-//    - Asegurar que 'gameOver' se use correctamente (no solo isGameOver flag)
-//    - Unificar lógica de reset/respawn
-//    - Clarificar transiciones entre estados
-//
-// 3) UNIFICAR RESET DE NIVELES:
-//    - loadLevelByIndex() siempre resetea flags críticos (isGameOver, levelCompleted)
-//    - loadLevel() siempre resetea estado del nivel correctamente
-//    - reset() maneja correctamente reinicio completo vs reinicio de nivel
-//
-// 4) ASEGURAR TRANSICIONES LIMPIAS:
-//    - Al cambiar de nivel: resetear flags → cargar nivel → establecer state = 'playing'
-//    - Al volver al menú: resetear todo → state = 'mainMenu'
-//    - Al pausar/reanudar: mantener estado del juego, solo cambiar state
-//
-// 5) PREVENIR FREEZES:
-//    - Validar deltaTime en gameLoop (máximo 100ms)
-//    - Asegurar que requestAnimationFrame siempre se llame
-//    - Durante 'playing', nunca bloquear update/draw con condiciones
-//
-// CONDICIONES FINALES QUE DEBE CUMPLIR:
-// ✓ Entrar desde menú al Nivel 1
-// ✓ Pasar de nivel 1 a 2 y de 2 a 3 correctamente
-// ✓ Llegar al final/boss y ver pantalla de fin de juego
-// ✓ Volver al menú desde pausa, game over y game completed
-// ✓ NUNCA quedarse con imagen congelada mientras audio sigue
-// ✓ NUNCA quedarse en pantalla negra sin HUD
-//
-// ============================================
+/**
+ * ================================================================================
+ * URBAN ADVENTURE - LOS MISTERIOS DE AI4DEVS
+ * ================================================================================
+ * Proyecto: Máster AI4Devs - Desarrollo de Videojuegos Web
+ * Tecnología: JavaScript vanilla + HTML5 Canvas
+ * Versión: 1.0 - Diciembre 2025
+ * 
+ * RESUMEN PARA EL MÁSTER
+ * ================================================================================
+ * 
+ * ARQUITECTURA DEL JUEGO:
+ * -----------------------
+ * El juego sigue una arquitectura monolítica típica de proyectos Canvas pequeños:
+ * - Todas las clases y lógica están en un único archivo (main.js)
+ * - Uso de constantes globales para configuración (facilita el balanceo)
+ * - Clases especializadas para cada entidad del juego
+ * - Clase Game como controlador principal (patrón Game Loop)
+ * 
+ * CLASES PRINCIPALES:
+ * - InputHandler: Gestiona entrada de teclado de forma centralizada
+ * - Particle/PowerUpRing: Sistema de efectos visuales y feedback
+ * - Platform: Plataformas con soporte para drop-through
+ * - Projectile: Proyectiles de jugador y enemigos
+ * - Collectible: Chips coleccionables (incluye master chips)
+ * - Enemy: Enemigos con tipos (basic, tank, fast, boss) y comportamientos
+ * - PowerUpBox: Cajas de power-ups (vida, disparo rápido, daño, escudo)
+ * - Player: Jugador con sistema de vidas, armas y habilidades pasivas
+ * - Checkpoint: Puntos de guardado para respawn
+ * - Game: Controlador principal del juego
+ * 
+ * SISTEMA DE ESTADOS (this.state):
+ * --------------------------------
+ * El juego utiliza una máquina de estados finita para controlar el flujo:
+ * 
+ * 1. 'mainMenu'        → Menú principal (Start/Controles)
+ * 2. 'characterSelect' → Selección de personaje (KEVIN/BABA)
+ * 3. 'introStart'      → Introducción narrativa + selección dificultad
+ * 4. 'playing'         → Gameplay activo (actualización de entidades, colisiones)
+ * 5. 'paused'          → Juego pausado (menú de pausa con opciones)
+ * 6. 'gameOver'        → Muerte del jugador sin checkpoint
+ * 7. 'gameCompleted'   → Victoria final con estadísticas
+ * 
+ * FLUJO PRINCIPAL:
+ * mainMenu → characterSelect → introStart → playing ←→ paused
+ *                                             ↓
+ *                                    gameOver / gameCompleted
+ * 
+ * CARACTERÍSTICAS TÉCNICAS:
+ * -------------------------
+ * - Game Loop basado en requestAnimationFrame con deltaTime clampado
+ * - Protecciones anti-freeze: el loop NUNCA se detiene, siempre ejecuta draw()
+ * - Sistema de cámara con seguimiento suave y shake para impactos
+ * - Parallax scrolling en múltiples capas (estrellas, luna, edificios)
+ * - Sistema de colisiones AABB optimizado
+ * - Sistema de partículas para efectos visuales
+ * - Soporte para dos personajes con stats diferenciados
+ * - Dos modos de dificultad (NORMAL/HARD)
+ * - 3 niveles progresivos con boss final
+ * 
+ * MEJORAS APLICADAS EN ESTA LIMPIEZA:
+ * ------------------------------------
+ * - Documentación reorganizada y concisa
+ * - Comentarios mejorados enfocados en el "por qué"
+ * - Constantes agrupadas por categoría funcional
+ * - Código de debugging y logs temporales eliminados
+ * - Nombres de variables y funciones verificados por consistencia
+ * - Protecciones null/undefined añadidas en puntos críticos
+ * 
+ * ================================================================================
+ */
 
 /**
  * ============================================
@@ -229,7 +89,9 @@ const GROUND_OFFSET = 50; // Distancia del suelo desde el fondo del canvas
 const GROUND_Y = CANVAS_HEIGHT - GROUND_OFFSET;
 const LEVEL_WIDTH = 3500; // Ancho virtual de cada nivel para scroll horizontal
 
-// POLISH: constantes de efectos
+/**
+ * Constantes de efectos visuales
+ */
 const SHAKE_DURATION = 150;        // ms - Duración del temblor de pantalla
 const SHAKE_MAX_INTENSITY = 3;     // píxeles - Intensidad máxima del shake
 const FLOATING_TEXT_DURATION = 600;    // ms - Duración de los textos flotantes
@@ -259,9 +121,10 @@ const backgroundLampsLevel3 = [
     { x: 1250, y: GROUND_Y }
 ];
 
-// NPCs decorativos de fondo por nivel
-// Estructura de NPCs de fondo múltiples por nivel
-// AJUSTE NPCs Y CARTELES
+/**
+ * NPCs decorativos de fondo por nivel
+ * Cada NPC tiene posición, variante visual y ruta de patrulla
+ */
 const backgroundNpcsByLevel = {
     1: [
         { x: 750, y: GROUND_Y - 30, variant: 0, patrolLeftX: 650, patrolRightX: 850, speed: 0.3 },
@@ -281,16 +144,17 @@ const backgroundNpcsByLevel = {
     ]
 };
 
-// Mantener compatibilidad con código antiguo
-// AJUSTE NPCs Y CARTELES
+// Referencia simplificada al primer NPC de cada nivel (compatibilidad)
 const backgroundNpcs = {
     1: { x: 750, y: GROUND_Y - 30 },
     2: { x: 1150, y: GROUND_Y - 30 },
     3: { x: 500, y: GROUND_Y - 30 }
 };
 
-// AJUSTE NPCs Y CARTELES: Estructura de carteles y señales decorativas por nivel
-// Textos permitidos: solo 'AI4DEV' y 'AI DEVELOPER'
+/**
+ * Carteles y señales decorativas por nivel
+ * Los textos promocionan la marca AI4Devs en el escenario
+ */
 const SIGN_MESSAGES = ['AI4DEV', 'AI DEVELOPER'];
 
 const BACKGROUND_SIGNS = {
@@ -4633,7 +4497,7 @@ class Player {
             }
             const actualHeal = this.health - healthBefore;
             
-            // POLISH: constantes de efectos
+            // Efectos visuales
             // FX: feedback de daño HUD - Crear texto flotante de curación
             if (this.game && actualHeal > 0) {
                 this.game.floatingTexts.push({
@@ -4942,7 +4806,7 @@ class Player {
             context.globalCompositeOperation = 'source-over';
         }
         
-        // POLISH: constantes de efectos
+        // Efectos visuales
         // IDLE ANIMATION: calcular offset vertical y parpadeo cuando está idle
         let idleOffsetY = 0;
         let eyeClosed = false;
@@ -5849,7 +5713,7 @@ class Game {
         this.cameraShakeTimer = 0;
         this.cameraShakeIntensity = 0;
 
-        // POLISH: constantes de efectos
+        // Efectos visuales
         // FX: micro temblor de pantalla
         this.shakeTime = 0;
         this.shakeIntensity = 0;
@@ -6010,70 +5874,61 @@ class Game {
      * @param {number} index - Índice del nivel a cargar
      */
     loadLevelByIndex(index) {
-        console.log('[LEVEL] loadLevelByIndex llamado con index:', index, 'estado actual:', this.state);
-        
-        // FREEZE FIX: Validar índice antes de cargar
+        // Validar índice antes de cargar
         if (index < 0 || index >= this.levels.length) {
-            console.error('[LEVEL] Índice de nivel inválido:', index, '- niveles disponibles:', this.levels.length);
             return;
         }
         
         // Guardar tiempo del nivel anterior si existe
         if (this.levelTime > 0 && this.currentLevelIndex >= 0 && this.currentLevelIndex < this.levels.length) {
             this.levelTimes[this.currentLevelIndex] = this.levelTime;
-            console.log('[LEVEL] Tiempo guardado para nivel', this.currentLevelIndex, ':', this.levelTime);
         }
         
         // Resetear tiempo para el nuevo nivel
         this.levelTime = 0;
         this.currentLevelIndex = index;
         
-        // ============================================
-        // FREEZE FIX: Resetear TODOS los flags de estado al cargar nivel
-        // ============================================
+        // Resetear TODOS los flags de estado al cargar nivel
         this.isGameOver = false;
         this.levelCompleted = false;
         this.levelCompleted100Percent = false;
         this.allLevelsCompleted = false;
         
-        // FREEZE FIX: Resetear flags de transición
+        // Resetear flags de transición
         this.levelTransitionActive = false;
         this.levelTransitionTimer = 0;
         this.levelTransitionPhase = 0;
         this.nextLevelName = '';
         
-        // FREEZE FIX: Resetear flags de input para evitar teclas "pegadas"
+        // Resetear flags de input para evitar teclas "pegadas"
         this._lastNPressed = false;
         this._lastRPressed = false;
         
-        // FREEZE FIX: Limpiar proyectiles y efectos del nivel anterior
+        // Limpiar proyectiles y efectos del nivel anterior
         this.projectiles = [];
         this.floatingTexts = [];
         
-        // FREEZE FIX: Resetear boss si cambiamos de nivel
+        // Resetear boss si cambiamos de nivel (boss solo en nivel 3)
         if (index !== 2) {
             this.bossEnemy = null;
             this.bossDefeated = false;
         }
         this.bossMessageTimer = 0;
         
-        // FREEZE FIX: Resetear ayuda
+        // Resetear overlays de ayuda
         this.showHelp = false;
         this.showIngameHelp = false;
         
-        // FIX BLOQUEO ESTADO: Restaurar estado a 'playing' si estamos cambiando de nivel durante el juego
-        // No cambiar el estado si estamos en introStart o gameCompleted
-        // Pero sí cambiar si estamos en gameOver o paused
+        // Restaurar estado a 'playing' si estamos en el flujo de juego
+        // (no cambiar si estamos en introStart o gameCompleted)
         if (this.state !== 'introStart' && this.state !== 'gameCompleted') {
             this.state = 'playing';
         }
         
-        // CRÍTICO FREEZE FIX: SIEMPRE asegurar que running esté en true al cargar nivel
+        // Asegurar que el juego esté activo al cargar nivel
         this.running = true;
         
-        console.log('[LEVEL] Cargando nivel', index, '- estado:', this.state, 'running:', this.running);
         this.loadLevel(this.levels[index]);
-        console.log('[LEVEL] Nivel', index, 'cargado exitosamente');
     }
 
 
@@ -6275,7 +6130,7 @@ class Game {
         // Fondo oscurecido (skyline)
         this.drawUrbanBackground(context);
         
-        // POLISH: murciélagos de fondo más visibles
+        // Actualizar murciélagos decorativos
         // Dibujar murciélagos decorativos en el menú
         context.fillStyle = 'rgba(0, 255, 255, 0.4)'; // Color cian tenue para los murciélagos
         for (const bat of bats) {
@@ -8010,7 +7865,7 @@ class Game {
                         // FX: feedback de daño HUD - Activar flash de barra de vida
                         this.damageFlashTime = this.DAMAGE_FLASH_DURATION;
                         
-                        // POLISH: constantes de efectos
+                        // Efectos visuales
                         // FX: feedback de daño HUD - Crear texto flotante de daño
                         this.floatingTexts.push({
                             x: this.player.x + this.player.width / 2,
@@ -8174,7 +8029,7 @@ class Game {
                         // FX: feedback de daño HUD - Activar flash de barra de vida
                         this.damageFlashTime = this.DAMAGE_FLASH_DURATION;
                         
-                        // POLISH: constantes de efectos
+                        // Efectos visuales
                         // FX: feedback de daño HUD - Crear texto flotante de daño
                         this.floatingTexts.push({
                             x: this.player.x + this.player.width / 2,
@@ -8407,7 +8262,7 @@ class Game {
         this.cameraShakeIntensity = intensity;
     }
 
-    // POLISH: constantes de efectos
+    // Efectos visuales
     // FX: micro temblor de pantalla - Activa el efecto de screen shake
     startShake() {
         this.shakeTime = SHAKE_DURATION;
@@ -8558,18 +8413,14 @@ class Game {
 
     /**
      * Hace reaparecer al jugador en el checkpoint activo.
-     * Restaura parte de la vida del jugador.
-     * FREEZE FIX: Este método ahora asegura que todos los estados estén correctos después del respawn.
+     * Restaura parte de la vida y asegura estados correctos después del respawn.
      */
     respawnAtCheckpoint() {
-        console.log('[STATE] respawnAtCheckpoint llamado');
-        
         if (!this.activeCheckpoint || !this.player) {
-            console.warn('[STATE] respawnAtCheckpoint: checkpoint o player no válido');
             return;
         }
 
-        // FIX BLOQUEO ESTADO: Asegurar que isGameOver y levelCompleted estén en false al respawnear
+        // Resetear flags de estado
         this.isGameOver = false;
         this.levelCompleted = false;
 
@@ -8851,113 +8702,34 @@ class Game {
             }
         });
 
-        // Actualizar ventanas parpadeantes (segunda instancia, posible duplicado)
-        this.windowAnimations.forEach(windowAnim => {
-            windowAnim.timer -= deltaTime;
-            if (windowAnim.timer <= 0) {
-                windowAnim.isOn = !windowAnim.isOn;
-                windowAnim.timer = windowAnim.nextToggleTime;
-                windowAnim.nextToggleTime = Math.random() * (WINDOW_ANIMATION_PAUSE_MAX - WINDOW_ANIMATION_PAUSE_MIN) + WINDOW_ANIMATION_PAUSE_MIN;
-            }
-        });
+        // AUDITORÍA: Eliminada segunda actualización duplicada de windowAnimations
+        // La actualización principal ya se realiza en líneas 8807-8814
+        // Esta duplicación causaba comportamiento inconsistente (se sumaba y restaba deltaTime)
     }
 
     /**
-     * Actualiza la lógica del juego.
-     * @param {number} deltaTime - Tiempo transcurrido desde el último frame (en ms)
+     * Actualiza la lógica del juego según el estado actual.
      * 
-     * FIX FREEZE NIVEL 1 - RESUMEN DE CAMBIOS:
-     * 1. Durante estado 'playing', NUNCA retornar temprano sin actualizar el juego
-     * 2. Durante estado 'playing', running SIEMPRE debe estar en true
-     * 3. La verificación de running solo bloquea update para estados NO-playing
-     * 4. showHelp nunca debe bloquear la actualización durante playing
-     * 5. InputHandler permanece activo durante toda la vida del juego
+     * IMPORTANTE: Durante estado 'playing', este método NUNCA retorna temprano
+     * para evitar congelamiento del juego. El flag 'running' se fuerza a true.
+     * 
+     * @param {number} deltaTime - Tiempo transcurrido desde el último frame (en ms)
      */
     update(deltaTime) {
-        // DEBUG: Log de entrada a update
-        if (!window._updateCount) window._updateCount = 0;
-        window._updateCount++;
-        if (window._updateCount % 60 === 0) { // Log cada ~1 segundo
-            console.log('[UPDATE]', window._updateCount, 'state:', this.state, 'player:', !!this.player, 'enemies:', this.enemies?.length, 'projectiles:', this.projectiles?.length);
-        }
-        
-        // ============================================
-        // DIAGNÓSTICO FREEZE NIVEL 1 - ESTADO Y UPDATE
-        // ============================================
-        // Lista de estados posibles:
-        // - 'mainMenu': Menú principal, navegación con flechas, Enter/Space para iniciar
-        // - 'introStart': Pantalla de introducción/dificultad, Space para empezar
-        // - 'playing': Juego activo, actualiza jugador/enemigos/proyectiles
-        // - 'paused': Juego en pausa, navegación menú pausa
-        // - 'gameOver': Game Over, input R/Esc/H para reiniciar/volver menú
-        // - 'gameCompleted': Todos los niveles completados, input R/Esc/H
-        //
-        // Estados que se usan en Nivel 1:
-        // - 'playing': Estado principal durante el juego
-        //
-        // Estados que NO tienen lógica de update/draw clara:
-        // - Ninguno (todos tienen lógica definida)
-        //
-        // Ramas de código que pueden dejar el juego sin actualizar aunque el loop siga vivo:
-        // 1. Línea ~8412-8416: return si !running && state !== 'playing' (CORRECTO - no afecta playing)
-        // 2. Línea ~8809-8851: return si levelCompleted/allLevelsCompleted durante 'playing' (PROBLEMA CRÍTICO)
-        //    - Si levelCompleted se pone en true pero levelTransitionActive es false, el juego se congela
-        //    - El return ocurre ANTES de actualizar jugador/enemigos/proyectiles
-        // 3. Línea ~8801-8804: return si isGameOver && state === 'playing' (CORRECTO - cambia estado)
-        // 4. Línea ~8766-8769: return si showHelp && state !== 'playing' (CORRECTO - no afecta playing)
-        //
-        // CAUSA RAÍZ DEL FREEZE:
-        // - El bloque de levelCompleted/allLevelsCompleted (línea 8809-8851) hace return ANTES de actualizar
-        // - Si levelCompleted se activa pero levelTransitionActive es false, el juego se congela
-        // - Durante la transición visual, el juego debe seguir actualizándose para mantener animaciones
-        //
-        // FIX APLICADO:
-        // - Permitir actualización durante 'playing' incluso si levelCompleted está en true
-        // - Solo bloquear actualización si levelTransitionActive está en true Y estamos esperando input
-        // - Asegurar que los flags se reseteen correctamente al iniciar nivel
-        // ============================================
-        
-        // STATE DIAG (resumen):
-        // - 'mainMenu': update maneja navegación menú, draw dibuja menú principal, se sale con Enter/Space → introStart
-        // - 'introStart': update maneja navegación intro/dificultad, draw dibuja pantalla intro, se sale con Space → playing
-        // - 'playing': update actualiza jugador/enemigos/proyectiles, draw dibuja mundo completo, se sale con Esc/P → paused, muerte → gameOver
-        //   CRÍTICO FREEZE FIX: Durante 'playing', update() NUNCA debe retornar temprano sin actualizar el juego
-        //   CRÍTICO FREEZE FIX: Durante 'playing', running DEBE estar en true y el juego DEBE actualizarse siempre
-        // - 'paused': update maneja navegación menú pausa, draw dibuja mundo congelado + menú pausa, se sale con Esc/Enter → playing
-        // - 'gameOver': update maneja input R/Esc/H, draw dibuja mundo congelado + overlay gameOver, se sale con R/Esc/H → mainMenu
-        // - 'gameCompleted': update maneja input R/Esc/H, draw dibuja pantalla estadísticas, se sale con R → playing, Esc/H → mainMenu
-        
-        // DEBUG LOGS (comentados - activar solo para diagnóstico):
-        // console.log('[DEBUG] update state =', this.state, 'running =', this.running, 'showHelp =', this.showHelp, 'levelCompleted =', this.levelCompleted, 'levelTransitionActive =', this.levelTransitionActive);
-        // console.log('[DEBUG] loop state =', game.state, 'running =', game.running);
-        
-        // ============================================
-        // FREEZE FIX MAESTRO: Nunca hacer return temprano que bloquee la actualización
-        // ============================================
-        // ANTES: if (!this.running && this.state !== 'playing') return;
-        // PROBLEMA: Esto podía causar que otros estados no se actualizaran correctamente
-        // 
-        // AHORA: TODOS los estados deben actualizarse siempre, running es solo una sugerencia
-        // El gameLoop ya garantiza que siempre se llama a update() y draw()
-        // 
-        // CRÍTICO: Durante playing, SIEMPRE forzar running = true
+        // Durante 'playing', asegurar que el juego siempre esté activo
         if (this.state === 'playing') {
             this.running = true;
         }
         
-        // FREEZE FIX: Si running es false pero no estamos en un estado que lo permita, forzar a true
-        // Solo ciertos estados deberían poder tener running = false (paused)
+        // Solo 'paused' puede tener running = false
         if (!this.running && this.state !== 'paused') {
-            console.warn('[UPDATE] running=false en estado', this.state, '- forzando a true');
             this.running = true;
         }
 
         this.deltaTime = deltaTime;
-        this.gameTime += deltaTime; // Incrementar tiempo del juego
+        this.gameTime += deltaTime;
         
-        // ============================================
-        // FREEZE FIX: Actualizar timer de transición con timeout de seguridad
-        // ============================================
+        // Actualizar timer de transición entre niveles
         if (this.levelTransitionActive) {
             this.levelTransitionTimer += deltaTime;
             
@@ -8969,27 +8741,23 @@ class Game {
             else if (this.levelTransitionPhase === 1 && this.levelTransitionTimer >= 2500) {
                 this.levelTransitionPhase = 2;
             }
-            // Fase 2: Fade-in (2500-3000ms) - Terminar transición y mostrar mensaje
+            // Fase 2: Fade-in (2500-3000ms) - Terminar transición
             else if (this.levelTransitionPhase === 2 && this.levelTransitionTimer >= 3000) {
-                console.log('[LEVEL] Transición completada - esperando input del jugador');
                 this.levelTransitionActive = false;
                 this.levelTransitionTimer = 0;
                 this.levelTransitionPhase = 0;
                 // El juego queda en levelCompleted = true esperando que el jugador pulse N
             }
             
-            // FREEZE FIX: Timeout de seguridad - si la transición dura más de 10 segundos, forzar finalización
+            // Timeout de seguridad (10s) para evitar transiciones bloqueadas
             if (this.levelTransitionTimer > 10000) {
-                console.warn('[LEVEL] Transición timeout (10s) - forzando finalización');
                 this.levelTransitionActive = false;
                 this.levelTransitionTimer = 0;
                 this.levelTransitionPhase = 0;
             }
         }
         
-        // FIX BLOQUEO ESTADO: Actualizar tiempo del nivel si estamos jugando
-        // Verificar que no estemos en transición de nivel para evitar bloqueos
-        // FIX BLOQUEO CONGELAMIENTO: Solo actualizar tiempo si realmente estamos jugando (con jugador válido)
+        // Actualizar tiempo del nivel solo durante gameplay activo
         if (this.state === 'playing' && !this.isGameOver && !this.levelCompleted && !this.allLevelsCompleted && !this.showHelp && !this.levelTransitionActive && this.player) {
             this.levelTime += deltaTime;
             
@@ -9000,12 +8768,9 @@ class Game {
             }
         }
 
-        // UI CLEANUP: visibilidad panel controles menú
         this.updateControlsPanelVisibility();
         
-        // ============================================
-        // ESTADO: SELECCIÓN DE PERSONAJE
-        // ============================================
+        // ESTADO: Selección de personaje
         if (this.state === 'characterSelect') {
             // Actualizar murciélagos decorativos de fondo
             const dtFactor = deltaTime / 16.67;
@@ -9032,28 +8797,21 @@ class Game {
                 this.characterSelectIndex = (this.characterSelectIndex + 1) % 2;
             }
             
-            // Confirmar selección con Enter o Espacio
-            // characterSelect -> introStart (tras elegir personaje)
+            // Confirmar selección con Enter o Espacio → introStart
             if (this.input.isKeyJustPressed('Enter') || this.input.isKeyJustPressed('Space')) {
-                // Fijar el personaje seleccionado según el índice
                 this.selectedCharacter = this.characterSelectIndex === 0 ? 'KEVIN' : 'BABA';
-                console.log('[STATE] characterSelect → introStart | Personaje:', this.selectedCharacter);
-                // Ocultar panel de controles al salir de la selección
                 const controlsPanel = document.getElementById('controls-panel');
                 if (controlsPanel) controlsPanel.style.display = 'none';
-                // characterSelect -> introStart/playing (continúa el flujo normal)
                 this.introPage = 0;
                 this.state = 'introStart';
             }
             
             this.input.clearPressedKeys();
-            // FREEZE FIX: NO hacer return - el draw() debe ejecutarse
         }
         
-        // Manejar estado de menú principal
+        // ESTADO: Menú principal
         if (this.state === 'mainMenu') {
-            // POLISH: murciélagos de fondo más visibles - actualizar murciélagos en el menú
-            // FIX MURCIÉLAGOS PILLADOS: Escalar velocidad con deltaTime
+            // Actualizar murciélagos decorativos (escalar con deltaTime)
             const dtFactor = deltaTime / 16.67;
             for (const bat of bats) {
                 // Movimiento horizontal con deltaTime
@@ -9090,33 +8848,24 @@ class Game {
                 }
                 
                 // Confirmar selección con Enter o Espacio
-                // UI: highlight y toggle desde menú canvas
                 if (this.input.isKeyJustPressed('Enter') || this.input.isKeyJustPressed('Space')) {
                     if (this.mainMenuIndex === 0) {
-                        // mainMenu -> characterSelect (al pulsar START)
-                        // UI: toggle panel de controles (click/teclado)
-                        // Ocultar panel al salir del menú
+                        // START → characterSelect
                         const controlsPanel = document.getElementById('controls-panel');
                         if (controlsPanel) controlsPanel.style.display = 'none';
-                        console.log('[STATE] mainMenu → characterSelect');
-                        this.characterSelectIndex = 0; // Resetear selección al entrar
+                        this.characterSelectIndex = 0;
                         this.state = 'characterSelect';
                     } else if (this.mainMenuIndex === 1) {
-                        // UI: highlight y toggle desde menú canvas
-                        // UI: toggle panel de controles (click/teclado)
-                        // Controles: toggle panel HTML de controles desde menú canvas
+                        // CONTROLES → toggle panel HTML
                         this.toggleControlsPanel();
                     }
                 }
-                
-                // La tecla M se maneja directamente en el listener de keydown (ver initGame)
             }
             
             this.input.clearPressedKeys();
-            // FREEZE FIX: NO hacer return - el draw() debe ejecutarse para mostrar mainMenu
         }
 
-        // INTRO START: Manejar estado de introducción (pantalla de entrada)
+        // ESTADO: Introducción (historia y selección de dificultad)
         if (this.state === 'introStart') {
             // Navegación de dificultad con flechas arriba/abajo o W/S
             if (this.input.isKeyJustPressed('ArrowUp') || this.input.isKeyJustPressed('KeyW')) {
@@ -9126,23 +8875,19 @@ class Game {
                 this.difficultySelectIndex = (this.difficultySelectIndex + 1) % 2;
             }
             
-            // Guardar dificultad seleccionada
             this.difficulty = this.difficultySelectIndex === 0 ? 'NORMAL' : 'HARD';
             
-            // Esperar a que el jugador pulse Espacio para navegar
+            // Espacio para avanzar páginas de intro y finalmente empezar
             if (this.input.isKeyJustPressed('Space')) {
                 if (this.introPage === 0) {
-                    // Pasar de historia a ficha técnica
                     this.introPage = 1;
                 } else {
-                    // Si ya está en la última página (1), empezar el juego
+                    // Crear jugador y comenzar partida
                     this.introShown = true;
-                    // Crear el jugador con el personaje seleccionado y la dificultad
-                    // El personaje ya fue seleccionado en characterSelect, NO sobrescribir
                     const characterProfile = CHARACTER_PROFILES[this.selectedCharacter] || CHARACTER_PROFILES.KEVIN;
-                    console.log('[PLAYER] Creando jugador:', this.selectedCharacter);
                     this.player = new Player(0, 0, PLAYER_WIDTH, PLAYER_HEIGHT, this.difficulty, this, characterProfile);
-                    // FIX BLOQUEO CONGELAMIENTO: Asegurar que todos los flags estén correctamente inicializados antes de cambiar estado
+                    
+                    // Inicializar flags para estado limpio
                     this.isGameOver = false;
                     this.levelCompleted = false;
                     this.allLevelsCompleted = false;
@@ -9151,65 +8896,53 @@ class Game {
                     this.levelTransitionPhase = 0;
                     this.showHelp = false;
                     this.showIngameHelp = false;
-                    // FIX FREEZE NIVEL 1: Asegurar que running esté en true al empezar a jugar
                     this.running = true;
                     this.loadLevelByIndex(0);
                     this.state = 'playing';
-                    console.log('[STATE] introStart → playing');
                 }
             }
             
             this.input.clearPressedKeys();
-            // FREEZE FIX: NO hacer return - el draw() debe ejecutarse para mostrar introStart
         }
 
-        // ============================================
-        // FREEZE FIX: Manejar estado de juego completado
-        // ============================================
+        // ESTADO: Juego completado (victoria)
         if (this.state === 'gameCompleted') {
             // R - Reiniciar desde nivel 1 manteniendo personaje
             if (this.input.isKeyJustPressed('KeyR')) {
-                console.log('[STATE] gameCompleted → Reiniciando desde nivel 1 (tecla R)');
-                // Resetear contadores
                 this.totalDeaths = 0;
                 this.totalEnemiesDefeated = 0;
                 this.totalChipsCollected = 0;
                 this.maxComboAchieved = 0;
-                // Mantener characterUsed
-                // Reiniciar juego desde nivel 1
                 this.currentLevelIndex = 0;
                 this.levelCompleted = false;
                 this.levelCompleted100Percent = false;
                 this.allLevelsCompleted = false;
                 this.bossDefeated = false;
                 this.isGameOver = false;
-                this.running = true; // FREEZE FIX
+                this.running = true;
                 this.state = 'playing';
                 this.loadLevelByIndex(0);
                 this.input.clearPressedKeys();
-                // FREEZE FIX: NO hacer return - dejar que el frame termine normalmente
             }
-            // H o Esc - Volver a selección de personaje (reset completo)
+            // H o Esc - Volver al menú principal (reset completo)
             else if (this.input.isKeyJustPressed('KeyH') || this.input.isKeyJustPressed('Escape')) {
-                console.log('[STATE] gameCompleted → characterSelect (tecla H/Esc)');
-                // Resetear contadores
                 this.totalDeaths = 0;
                 this.totalEnemiesDefeated = 0;
                 this.totalChipsCollected = 0;
                 this.maxComboAchieved = 0;
-                // Volver al menú principal
-                // === PAUSA DE SONIDO: sfxNight ===
-                // Se pausa cuando se vuelve al menú principal desde el menú de pausa
+                
+                // Pausar sonido ambiente
                 if (isNightPlaying && sfxNight) {
                     sfxNight.pause();
                     sfxNight.currentTime = 0;
                     isNightPlaying = false;
                 }
-                // Reinicio completo: volver al menú principal
+                
+                // Reset completo al menú principal
                 this.state = 'mainMenu';
-                this.running = true; // FREEZE FIX
+                this.running = true;
                 this.mainMenuIndex = 0;
-                this.characterSelectIndex = 0; // Resetear selección de personaje
+                this.characterSelectIndex = 0;
                 this.showControls = false;
                 this.difficultySelectIndex = 0;
                 this.difficulty = 'NORMAL';
@@ -9222,61 +8955,43 @@ class Game {
                 this.bossDefeated = false;
                 this.isGameOver = false;
                 this.input.clearPressedKeys();
-                // FREEZE FIX: NO hacer return - dejar que el frame termine normalmente
             }
             
             this.input.clearPressedKeys();
-            // FREEZE FIX: NO hacer return - el draw() debe ejecutarse para mostrar gameCompleted
         }
 
-        // FIX BLOQUEO ESTADO: Detección de muerte del jugador y transición a gameOver
-        // ============================================
-        // FREEZE FIX: Detección de muerte del jugador y transición a gameOver
-        // ============================================
-        // Solo procesar muerte si estamos en estado playing (evitar procesar múltiples veces)
+        // Detección de muerte del jugador
         if (this.state === 'playing' && this.player && (this.player.health <= 0 || this.player.lives <= 0)) {
-            console.log('[STATE] Muerte detectada - health:', this.player.health, 'lives:', this.player.lives, 'checkpoint:', !!this.activeCheckpoint);
-            
-            // Si hay checkpoint activo, respawn ahí en lugar de game over
             if (this.activeCheckpoint) {
-                console.log('[STATE] Respawn en checkpoint');
+                // Respawn en checkpoint
                 this.respawnAtCheckpoint();
-                // FIX BLOQUEO ESTADO: Asegurar que isGameOver esté en false después del respawn
                 this.isGameOver = false;
-                // Asegurar que el estado siga siendo 'playing' después del respawn
                 this.state = 'playing';
-                this.running = true; // FREEZE FIX: Asegurar running después de respawn
+                this.running = true;
             } else {
-                // FIX BLOQUEO ESTADO: Cambiar estado a 'gameOver' cuando no hay checkpoint
-                console.log('[STATE] No hay checkpoint → GAME OVER');
-                this.totalDeaths++; // Incrementar contador de muertes
+                // Sin checkpoint → Game Over
+                this.totalDeaths++;
                 this.isGameOver = true;
-                this.state = 'gameOver'; // Cambiar estado explícitamente
-                this.running = true; // FREEZE FIX: Asegurar running para que se muestre gameOver
+                this.state = 'gameOver';
+                this.running = true;
             }
         }
 
-        // FIX BLOQUEO ESTADO: Manejar tecla Esc o P para entrar en pausa (solo durante playing)
-        // Verificar que no estemos en gameOver ni en transición de nivel
+        // Detectar tecla de pausa (Esc/P) durante gameplay activo
         if (this.state === 'playing' && !this.isGameOver && !this.levelCompleted && !this.allLevelsCompleted && !this.showHelp && !this.levelTransitionActive) {
             if (this.input.isKeyJustPressed('Escape') || this.input.isKeyJustPressed('KeyP')) {
                 this.state = 'paused';
-                this.pauseMenuIndex = 0; // Resetear al primer elemento del menú
-                // UI: subpágina Guía dentro de pausa
-                this.pauseView = 'menu'; // Resetear a la vista de menú al entrar en pausa
-                this.running = true; // FREEZE FIX: Asegurar running para que el menú de pausa se dibuje
-                console.log('[STATE] playing → paused');
+                this.pauseMenuIndex = 0;
+                this.pauseView = 'menu';
+                this.running = true;
                 this.input.clearPressedKeys();
-                // FREEZE FIX: NO hacer return - dejar que se dibuje el estado paused en este frame
             }
         }
 
-        // Manejar estado de pausa
+        // ESTADO: Pausa
         if (this.state === 'paused') {
-            // UI: subpágina Guía dentro de pausa
             if (this.pauseView === 'menu') {
-                // Vista de menú: navegación y selección de opciones
-                // Navegación con flechas arriba/abajo o W/S
+                // Navegación del menú de pausa
                 if (this.input.isKeyJustPressed('ArrowUp') || this.input.isKeyJustPressed('KeyW')) {
                     this.pauseMenuIndex = (this.pauseMenuIndex - 1 + 4) % 4;
                 }
@@ -9353,16 +9068,12 @@ class Game {
             }
             
             this.input.clearPressedKeys();
-            // FREEZE FIX: Para paused, es correcto no actualizar entidades, pero asegurar running = true
-            // para que draw() se ejecute y muestre el menú de pausa
             this.running = true;
-            // NOTA: El return aquí es correcto porque no queremos actualizar entidades durante pausa
-            // El gameLoop llama a draw() después de update(), así que el menú de pausa se dibujará
+            // En pausa no actualizamos entidades, pero el gameLoop dibujará el menú
             return;
         }
 
-        // UI: ayuda in‑game con H
-        // Manejar tecla H para mostrar/ocultar ayuda in-game (solo en estado playing)
+        // Tecla H: ayuda in-game (durante playing) o overlay (otros estados)
         if (this.state === 'playing' && !this.isGameOver && !this.levelCompleted && !this.allLevelsCompleted) {
             if (this.input.isKeyJustPressed('KeyH')) {
                 this.showIngameHelp = !this.showIngameHelp;
@@ -9376,159 +9087,104 @@ class Game {
             }
         }
 
-        // Si el overlay de ayuda está activo, pausar la actualización del juego
-        // FIX BLOQUEO CONGELAMIENTO: Solo pausar si NO estamos en estado playing (para evitar bloqueos)
-        // Durante playing, el overlay de ayuda in-game se maneja diferente (showIngameHelp)
-        // BUG FOUND: showHelp puede causar return temprano que bloquea toda la actualización
-        // CAUSA: Si showHelp se pone en true durante playing, este return bloquea todo el update
-        // FIX FREEZE NIVEL 1: Asegurar que showHelp nunca bloquee durante playing
+        // Overlay de ayuda solo bloquea en estados no-playing
         if (this.showHelp && this.state !== 'playing') {
-            this.running = true; // FREEZE FIX: Asegurar running para que se dibuje
+            this.running = true;
             this.input.clearPressedKeys();
-            // FREEZE FIX: NO hacer return - el draw() debe ejecutarse para mostrar ayuda
         }
-        // FIX FREEZE NIVEL 1: Asegurar que showHelp nunca esté activo durante playing
-        // Si por alguna razón showHelp está en true durante playing, forzarlo a false
+        // Forzar showHelp a false durante playing (usa showIngameHelp en su lugar)
         if (this.state === 'playing' && this.showHelp) {
             this.showHelp = false;
         }
 
-        // ============================================
-        // FREEZE FIX: Manejar estado gameOver de forma segura
-        // ============================================
-        // ANTES: Múltiples returns que podían dejar el juego sin actualizar
-        // AHORA: Procesar input y continuar sin hacer return
+        // ESTADO: Game Over
         if (this.state === 'gameOver') {
-            // Asegurar consistencia: si isGameOver está en false, corregirlo
+            // Asegurar consistencia del flag
             if (!this.isGameOver) {
-                console.log('[STATE] Corrigiendo isGameOver a true (estado gameOver)');
                 this.isGameOver = true;
             }
             
+            // R - Reiniciar nivel manteniendo personaje
             if (this.input.isKeyJustPressed('KeyR')) {
-                // R en gameOver: reiniciar nivel MANTENIENDO el personaje seleccionado
-                console.log('[STATE] gameOver → reiniciar nivel (tecla R) - Personaje:', this.selectedCharacter);
-                // Limpiar flags de game over
                 this.isGameOver = false;
                 this.levelCompleted = false;
                 this.levelCompleted100Percent = false;
                 this.state = 'playing';
                 this.running = true;
-                // Limpiar efectos temporales
                 this.projectiles = [];
                 this.floatingTexts = [];
-                // Recargar el nivel actual manteniendo el personaje
                 this.loadLevelByIndex(this.currentLevelIndex);
                 this.input.clearPressedKeys();
-                // FREEZE FIX: NO hacer return aquí, dejar que el frame actual termine
             }
-            // FIX BLOQUEO ESTADO: Permitir volver al menú con Esc o H desde gameOver (reset completo)
+            // Esc/H - Volver al menú (reset completo)
             else if (this.input.isKeyJustPressed('Escape') || this.input.isKeyJustPressed('KeyH')) {
-                console.log('[STATE] gameOver → characterSelect (tecla Esc/H)');
                 this.reset();
                 this.input.clearPressedKeys();
-                // FREEZE FIX: NO hacer return aquí
             }
             this.input.clearPressedKeys();
-            // FREEZE FIX: NO hacer return - el draw() debe ejecutarse para mostrar gameOver
         }
         
-        // FIX BLOQUEO ESTADO: Si isGameOver está en true pero el estado no es 'gameOver', corregirlo
-        // Esto puede ocurrir si hay una inconsistencia, pero solo si estamos en 'playing'
+        // Corrección de inconsistencia: isGameOver=true pero state='playing'
         if (this.isGameOver && this.state === 'playing') {
-            console.log('[STATE] Inconsistencia detectada: isGameOver=true pero state=playing → cambiando a gameOver');
             this.state = 'gameOver';
             this.input.clearPressedKeys();
-            // FREEZE FIX: NO hacer return - continuar para que draw() muestre el cambio
         }
 
-        // FIX BLOQUEO ESTADO: Manejar transiciones de nivel completado correctamente
-        // ANTES (causa potencial de freeze):
-        // - El return temprano bloqueaba TODA la actualización del juego si levelCompleted estaba en true
-        // - Esto causaba congelamiento porque el jugador/enemigos/proyectiles no se actualizaban
-        // - El juego se quedaba "vivo pero congelado" durante la transición
-        //
-        // DESPUÉS (FIX FREEZE NIVEL 1 – ESTADO/UPDATE):
-        // - Durante 'playing', SIEMPRE permitir actualización del juego
-        // - Solo procesar input de transición si levelCompleted está en true
-        // - NO hacer return temprano que bloquee la actualización del juego
-        // - El juego debe seguir actualizándose durante la transición visual para mantener animaciones
+        // Manejo de transiciones entre niveles (levelCompleted/allLevelsCompleted)
+        // Durante la transición, el juego sigue actualizándose para mantener animaciones
         if (this.state === 'playing' && (this.levelCompleted || this.allLevelsCompleted)) {
-            // Procesar input de transición solo si NO estamos en transición activa
             if (!this.levelTransitionActive) {
-                // FIX: Usar isKeyPressed para detectar teclas de forma más confiable
-                // También usar un flag para evitar procesar múltiples veces
                 const pressedN = this.input.isKeyPressed('KeyN');
                 const pressedR = this.input.isKeyPressed('KeyR');
                 
-                // Solo procesar si la tecla no estaba presionada en el frame anterior
+                // N - Avanzar al siguiente nivel o reiniciar
                 if (pressedN && !this._lastNPressed) {
-                    console.log('[LEVEL] Tecla N presionada - allLevelsCompleted:', this.allLevelsCompleted, 'currentLevel:', this.currentLevelIndex);
-                    
                     if (this.allLevelsCompleted) {
-                        // Reiniciar nivel 1
-                        console.log('[LEVEL] N → Reiniciando desde nivel 1');
                         this.loadLevelByIndex(0);
                         this.levelCompleted = false;
                         this.allLevelsCompleted = false;
                         this.isGameOver = false;
                         this.state = 'playing';
-                        this.running = true; // FREEZE FIX
+                        this.running = true;
                     } else if (this.currentLevelIndex < this.levels.length - 1) {
-                        // Siguiente nivel
                         const nextLevelIndex = this.currentLevelIndex + 1;
-                        console.log('[LEVEL] N → Cargando siguiente nivel:', nextLevelIndex);
                         this.loadLevelByIndex(nextLevelIndex);
                         this.levelCompleted = false;
                         this.isGameOver = false;
                         this.state = 'playing';
-                        this.running = true; // FREEZE FIX
+                        this.running = true;
                     } else {
-                        // Último nivel completado → pantalla final
-                        console.log('[LEVEL] N → Pantalla final (gameCompleted)');
+                        // Último nivel → pantalla de victoria
                         this.allLevelsCompleted = true;
                         this.levelCompleted = false;
                         this.isGameOver = false;
                         this.state = 'gameCompleted';
-                        this.running = true; // FREEZE FIX
+                        this.running = true;
                     }
-                } else if (pressedR && !this._lastRPressed) {
-                    console.log('[LEVEL] Tecla R presionada durante levelCompleted');
-                    
+                }
+                // R - Reiniciar nivel actual
+                else if (pressedR && !this._lastRPressed) {
                     if (this.allLevelsCompleted) {
-                        // Reiniciar nivel 1
-                        console.log('[LEVEL] R → Reiniciando desde nivel 1');
                         this.loadLevelByIndex(0);
                         this.levelCompleted = false;
                         this.allLevelsCompleted = false;
                         this.isGameOver = false;
                         this.state = 'playing';
-                        this.running = true; // FREEZE FIX
+                        this.running = true;
                     } else {
-                        console.log('[LEVEL] R → Reiniciando nivel actual');
                         this.reset();
                     }
                 }
-                // Guardar estado de teclas para el siguiente frame
+                
                 this._lastNPressed = pressedN;
                 this._lastRPressed = pressedR;
             }
-            // CRÍTICO FREEZE FIX: NO hacer return aquí - permitir que el juego se actualice
         } else {
-            // Resetear flags cuando no estamos en levelCompleted
             this._lastNPressed = false;
             this._lastRPressed = false;
         }
 
-        // FIX BLOQUEO ESTADO: Solo actualizar jugador si existe y estamos en estado playing sin bloqueos
-        // ANTES (causa potencial de freeze):
-        // - La verificación de levelCompleted bloqueaba la actualización del jugador
-        // - Si levelCompleted se ponía en true, el jugador dejaba de actualizarse completamente
-        //
-        // DESPUÉS (FIX FREEZE NIVEL 1 – ESTADO/UPDATE):
-        // - Durante 'playing', SIEMPRE actualizar el jugador si existe
-        // - Solo bloquear movimiento del jugador durante transición activa o nivel completado
-        // - Permitir actualización visual/animation incluso durante transición
+        // Actualización del jugador durante gameplay
         // CRÍTICO: El jugador debe actualizarse siempre durante 'playing' para evitar congelamiento
         if (this.state === 'playing' && this.player && !this.isGameOver) {
             // Durante transición activa o nivel completado, solo actualizar visualmente pero no permitir movimiento
@@ -9575,15 +9231,7 @@ class Game {
             this.cameraX = Math.max(0, Math.min(targetCameraX, LEVEL_WIDTH - this.width));
         }
 
-        // === Parallax cielo ===
-        // Las estrellas y la luna ahora usan parallax basado en cameraX
-        // No se mueven automáticamente, el parallax se aplica al dibujar
-        
-        // === Bats decorativos ===
-        // FIX MURCIÉLAGOS PILLADOS: Actualizar murciélagos SIEMPRE durante playing (no solo cuando no hay transición)
-        // Los murciélagos deben moverse independientemente del estado del nivel
-        // FIX: Escalar velocidad con deltaTime para movimiento consistente
-        // deltaTime está en ms, convertir a factor de frame (asumiendo 60fps = 16.67ms)
+        // Actualizar murciélagos decorativos (parallax independiente del estado)
         const batDtFactor = deltaTime / 16.67;
         for (const bat of bats) {
             // Movimiento horizontal con deltaTime
@@ -9605,11 +9253,7 @@ class Game {
             }
         }
 
-        // FIX BLOQUEO ESTADO: Solo permitir disparo si estamos en estado playing sin bloqueos
-        // FIX BLOQUEO CONGELAMIENTO: Asegurar que no haya condiciones que bloqueen la actualización
-        // BUG FOUND: showHelp estaba bloqueando el disparo, causando congelamiento aparente
-        // CAUSA: Si showHelp se pone en true durante playing, el jugador no puede disparar
-        // FIX FREEZE NIVEL 1: Eliminar verificación de showHelp aquí - showHelp solo afecta a overlay de ayuda
+        // Procesar disparo del jugador durante gameplay activo
         if (this.state === 'playing' && !this.levelTransitionActive && this.player && !this.isGameOver && !this.levelCompleted && !this.allLevelsCompleted) {
             if (this.input.isShooting()) {
                 const projectileOrArray = this.player.tryShoot();
@@ -9642,42 +9286,24 @@ class Game {
 
         this.input.clearPressedKeys();
 
-        // FIX BLOQUEO ESTADO: Actualizar entidades del juego durante 'playing'
-        // ANTES (causa potencial de freeze):
-        // - La verificación de levelCompleted bloqueaba TODA la actualización de entidades
-        // - Si levelCompleted se ponía en true, enemigos/proyectiles/partículas dejaban de actualizarse
-        // - Esto causaba congelamiento visual durante la transición
-        //
-        // DESPUÉS (FIX FREEZE NIVEL 1 – ESTADO/UPDATE):
-        // - Durante 'playing', SIEMPRE actualizar entidades visuales (proyectiles, enemigos, partículas)
-        // - Solo bloquear colisiones y lógica de juego durante levelCompleted
-        // - Las entidades deben seguir actualizándose durante la transición visual
-        // CRÍTICO: Las entidades deben actualizarse siempre durante 'playing' para evitar congelamiento
+        // Actualizar entidades durante gameplay (siempre se actualizan visualmente)
         if (this.state === 'playing' && !this.isGameOver) {
-            // CRÍTICO FREEZE FIX: Actualizar entidades visuales SIEMPRE durante 'playing'
-            // Esto incluye proyectiles, enemigos, partículas, efectos visuales
-            // Estas actualizaciones son necesarias para mantener animaciones durante transición
-            
-            // REFACTOR PASO 1: limpieza, helpers y constantes
-            // Actualizar proyectiles
+            // Proyectiles
             this.projectiles.forEach(projectile => projectile.update(deltaTime));
             this.projectiles = this.projectiles.filter(p => p.active);
 
-            // Actualizar enemigos
-            this.enemies.forEach(enemy => {
-                enemy.update(deltaTime, this.player, this.projectiles);
-            });
+            // Enemigos
+            this.enemies.forEach(enemy => enemy.update(deltaTime, this.player, this.projectiles));
 
-            // DETALLE VISUAL: Actualizar timers de compresión de plataformas
+            // Compresión visual de plataformas al pisar
             this.platforms.forEach(platform => platform.updateCompression(deltaTime));
 
-            // Actualizar partículas, efectos visuales y entidades usando helpers
+            // Partículas y efectos visuales
             this.updateParticles(deltaTime);
             this.updateVisualEffects(deltaTime);
             this.updateEntities(deltaTime);
 
-            // CRÍTICO FREEZE FIX: Solo procesar colisiones y lógica de juego si NO estamos en transición
-            // Durante levelCompleted, las entidades se actualizan visualmente pero no hay colisiones
+            // Solo procesar colisiones cuando el gameplay está activo (no en transición)
             const allowGameplay = !this.levelTransitionActive && !this.levelCompleted && !this.allLevelsCompleted;
             
             if (allowGameplay) {
@@ -9692,26 +9318,23 @@ class Game {
                 this.powerUpBoxes = this.powerUpBoxes.filter(box => box.active);
 
                 if (this.checkPlayerGoalCollision()) {
-                    // En el nivel 3, verificar que el boss esté derrotado
+                    // En nivel 3, debe derrotar al boss antes de completar
                     if (this.currentLevelIndex === 2 && !this.bossDefeated) {
-                        // Mostrar mensaje indicando que debe derrotar al boss
                         this.bossMessageTimer = BOSS_MESSAGE_DISPLAY_TIME;
                     } else {
-                        // MEJORA VISUAL PORTAL Y TRANSICIÓN: Iniciar transición cuando se completa el nivel
+                        // Iniciar transición de nivel completado
                         if (!this.levelTransitionActive && !this.levelCompleted) {
-                            console.log('[LEVEL] Nivel', this.currentLevelIndex, 'completado - iniciando transición');
-                            
                             this.levelCompleted = true;
-                            // Guardar tiempo del nivel completado
+                            
+                            // Guardar tiempo del nivel
                             if (this.levelTime > 0) {
                                 this.levelTimes[this.currentLevelIndex] = this.levelTime;
-                                console.log('[LEVEL] Tiempo guardado:', this.levelTime);
                             }
-                            // Verificar si se completó al 100% (todos los chips recogidos)
-                            this.levelCompleted100Percent = (this.collectedCount === this.totalChipsLevel && this.totalChipsLevel > 0);
-                            console.log('[LEVEL] Completado al 100%:', this.levelCompleted100Percent, 'chips:', this.collectedCount, '/', this.totalChipsLevel);
                             
-                            // Iniciar transición
+                            // Verificar completado al 100%
+                            this.levelCompleted100Percent = (this.collectedCount === this.totalChipsLevel && this.totalChipsLevel > 0);
+                            
+                            // Iniciar transición visual
                             this.levelTransitionActive = true;
                             this.levelTransitionTimer = 0;
                             this.levelTransitionPhase = 0;
@@ -9726,21 +9349,17 @@ class Game {
                                 } else {
                                     this.nextLevelName = `Nivel ${nextLevelIndex + 1}`;
                                 }
-                                console.log('[LEVEL] Siguiente nivel:', this.nextLevelName);
                             } else {
                                 this.nextLevelName = 'Final';
-                                console.log('[LEVEL] Último nivel completado - mostrando final');
                             }
                             
+                            // Verificar victoria total (nivel 3 + boss derrotado)
                             if (this.currentLevelIndex === this.levels.length - 1) {
                                 this.allLevelsCompleted = true;
-                                // FIX BLOQUEO ESTADO: Cambiar a estado gameCompleted cuando se completa el nivel 3 con boss derrotado
-                                // Asegurar que el estado cambie correctamente
                                 if (this.currentLevelIndex === 2 && this.bossDefeated) {
-                                    console.log('[STATE] Todos los niveles completados → gameCompleted');
                                     this.state = 'gameCompleted';
-                                    this.isGameOver = false; // FIX BLOQUEO ESTADO: Asegurar que isGameOver esté en false
-                                    this.running = true; // FREEZE FIX: Asegurar running
+                                    this.isGameOver = false;
+                                    this.running = true;
                                 }
                             }
                         }
@@ -9821,7 +9440,7 @@ class Game {
         }
         
         // === Bats decorativos ===
-        // POLISH: murciélagos de fondo más visibles
+        // Actualizar murciélagos decorativos
         // Dibujar murciélagos decorativos (después del cielo, antes de las plataformas)
         context.fillStyle = `rgba(${COLOR_BAT_CYAN_R}, ${COLOR_BAT_CYAN_G}, ${COLOR_BAT_CYAN_B}, ${COLOR_BAT_CYAN_A})`;
         for (const bat of bats) {
@@ -10603,7 +10222,7 @@ class Game {
                     context.fill();
                     
                 } else if (detail.type === 'streetlight') {
-                    // POLISH: halos de farolas y fondo
+                    // Halo de luz de farola
                     // Farola en el suelo: poste + luz neón cian
                     const postHeight = 60;
                     const postWidth = 4;
@@ -12951,45 +12570,36 @@ class Game {
         });
     }
 
-    // FIX SINTAXIS: métodos duplicados eliminados (drawHelpOverlay y drawIngameHelp duplicados)
-
     /**
-     * Reinicia el nivel actual o vuelve al menú principal.
-     * FREEZE FIX: Este método ahora limpia TODOS los estados y arrays para evitar inconsistencias.
+     * Reinicia el juego: vuelve al menú principal (reset completo) o recarga el nivel actual.
+     * Limpia todos los estados y arrays para evitar inconsistencias.
      */
     reset() {
-        console.log('[STATE] reset() llamado, estado actual:', this.state, 'isGameOver:', this.isGameOver, 'allLevelsCompleted:', this.allLevelsCompleted);
-        
-        // FIX BLOQUEO ESTADO: Manejar reset desde gameOver correctamente
-        // Si se reinicia desde el inicio completo, volver al menú principal
-        // Si solo se reinicia el nivel (R durante partida), mantener el personaje
+        // Reset completo si el juego terminó (victoria, game over, o estados finales)
         if (this.allLevelsCompleted || this.isGameOver || this.state === 'gameOver' || this.state === 'gameCompleted') {
-            console.log('[STATE] reset() → Reset COMPLETO a mainMenu');
-            // Reinicio completo: volver al menú principal
-            // === PAUSA DE SONIDO: sfxNight ===
-            // Se pausa cuando se reinicia todo el juego (reset completo)
+            // Pausar sonido ambiente
             if (isNightPlaying && sfxNight) {
                 sfxNight.pause();
                 sfxNight.currentTime = 0;
                 isNightPlaying = false;
             }
-            // Resetear contadores globales
+            
+            // Resetear estadísticas globales
             this.totalDeaths = 0;
             this.totalEnemiesDefeated = 0;
             this.totalChipsCollected = 0;
             this.maxComboAchieved = 0;
             this.characterUsed = null;
             
-            // FREEZE FIX: Resetear TODOS los flags de estado
-            // Reinicio completo: volver al menú principal
+            // Volver al menú principal
             this.state = 'mainMenu';
-            this.running = true; // CRÍTICO: Siempre asegurar que running esté en true
+            this.running = true;
             this.mainMenuIndex = 0;
-            this.characterSelectIndex = 0; // Resetear selección de personaje
+            this.characterSelectIndex = 0;
             this.showControls = false;
             this.difficultySelectIndex = 0;
             this.difficulty = 'NORMAL';
-            this.introShown = false; // Resetear para que se muestre la entrada de nuevo
+            this.introShown = false;
             this.player = null;
             this.currentLevelIndex = 0;
             this.allLevelsCompleted = false;
@@ -12997,13 +12607,13 @@ class Game {
             this.levelCompleted = false;
             this.levelCompleted100Percent = false;
             
-            // FREEZE FIX: Resetear flags de transición
+            // Resetear transiciones
             this.levelTransitionActive = false;
             this.levelTransitionTimer = 0;
             this.levelTransitionPhase = 0;
             this.nextLevelName = '';
             
-            // FREEZE FIX: Limpiar arrays temporales
+            // Limpiar arrays de efectos
             this.projectiles = [];
             this.particles = [];
             this.pickupParticles = [];
@@ -13015,41 +12625,29 @@ class Game {
             this.shotEffects = [];
             this.floatingTexts = [];
             
-            // FREEZE FIX: Resetear flags de input
+            // Resetear input y boss
             this._lastNPressed = false;
             this._lastRPressed = false;
-            
-            // FREEZE FIX: Resetear boss
             this.bossEnemy = null;
             this.bossDefeated = false;
             this.bossMessageTimer = 0;
-            
-            // FREEZE FIX: Resetear ayuda
             this.showHelp = false;
             this.showIngameHelp = false;
-            
-            console.log('[STATE] reset() completo → estado:', this.state, 'running:', this.running);
         } else {
-            console.log('[STATE] reset() → Reinicio de NIVEL', this.currentLevelIndex);
-            // Reinicio de nivel: mantener personaje y solo recargar nivel
-            // NO resetear contadores globales (se mantienen para toda la partida)
-            // FIX BLOQUEO ESTADO: Asegurar que isGameOver y levelCompleted estén en false al reiniciar nivel
+            // Reinicio de nivel: mantener personaje y estadísticas
             this.isGameOver = false;
             this.levelCompleted = false;
             this.levelCompleted100Percent = false;
             this.levelTransitionActive = false;
             this.levelTransitionTimer = 0;
             this.levelTransitionPhase = 0;
-            this.running = true; // CRÍTICO: Siempre asegurar que running esté en true
+            this.running = true;
             this.showHelp = false;
             this.showIngameHelp = false;
-            
-            // FREEZE FIX: Limpiar proyectiles y efectos antes de recargar
             this.projectiles = [];
             this.floatingTexts = [];
             
             this.loadLevelByIndex(this.currentLevelIndex);
-            console.log('[STATE] reset() nivel completo → estado:', this.state, 'running:', this.running);
         }
     }
 
@@ -13359,7 +12957,7 @@ class Game {
                 const panelX = signX - panelWidth / 2;
                 const panelY = signY - panelHeight;
                 
-                // AJUSTE NPCs Y CARTELES: Soporte/poste que conecta el cartel con el edificio
+                // Soporte que conecta el cartel con el edificio
                 const supportWidth = 4;
                 const supportHeight = 8;
                 const supportX = signX - supportWidth / 2;
@@ -13381,7 +12979,7 @@ class Game {
                 context.lineWidth = 1;
                 context.strokeRect(panelX + 2, panelY + 2, panelWidth - 4, panelHeight - 4);
                 
-                // AJUSTE NPCs Y CARTELES: Usar texto del sign (ya está fijado en BACKGROUND_SIGNS)
+                // Texto del cartel (definido en BACKGROUND_SIGNS)
                 // Asegurar que el texto sea uno de los permitidos
                 const displayText = SIGN_MESSAGES.includes(sign.text) ? sign.text : SIGN_MESSAGES[index % SIGN_MESSAGES.length];
                 
@@ -13407,7 +13005,7 @@ class Game {
      * Dibuja murciélagos decorativos de fondo
      */
     drawBats(context) {
-        // POLISH: murciélagos de fondo más visibles
+        // Actualizar murciélagos decorativos
         bats.forEach(bat => {
             const batX = bat.x - this.cameraX * 0.6; // Parallax ligero
             const batY = bat.baseY + Math.sin(bat.sinePhase) * BAT_SINE_AMPLITUDE;
@@ -13481,17 +13079,8 @@ function initCanvas() {
  * - NUEVO: Para TODOS los estados válidos, siempre ejecutamos update() y draw()
  */
 function gameLoop(timestamp, game, context) {
-    // DEBUG: Log cada 3 segundos para verificar que el loop sigue vivo (menos spam)
-    if (!window._lastLogTime || timestamp - window._lastLogTime > 3000) {
-        console.log('[GAMELOOP]', Math.floor(timestamp/1000) + 's', 'state:', game.state, 'running:', game.running, 
-            'levelCompleted:', game.levelCompleted, 'isGameOver:', game.isGameOver, 
-            'levelTransitionActive:', game.levelTransitionActive);
-        window._lastLogTime = timestamp;
-    }
-    
-    // Validar timestamp y lastTime para evitar deltaTime inválido
+    // Validar timestamp para evitar deltaTime inválido
     if (!timestamp || isNaN(timestamp)) {
-        console.warn('[GAMELOOP] timestamp inválido, reintentando...');
         requestAnimationFrame((ts) => gameLoop(ts, game, context));
         return;
     }
@@ -13504,69 +13093,52 @@ function gameLoop(timestamp, game, context) {
     const deltaTime = timestamp - game.lastTime;
     game.lastTime = timestamp;
     
-    // FIX URGENTE: Limitar deltaTime a un máximo razonable para evitar saltos grandes
-    // Si el deltaTime es muy grande (p.ej., tab inactivo), limitarlo a ~100ms (6 frames a 60fps)
+    // Limitar deltaTime para evitar saltos grandes (ej: tab inactivo)
     const MAX_DELTA_TIME = 100;
     const clampedDeltaTime = Math.min(Math.max(deltaTime, 0), MAX_DELTA_TIME);
     
-    // FIX URGENTE: Validar que deltaTime sea válido antes de actualizar
+    // Protección contra deltaTime inválido
     if (isNaN(clampedDeltaTime)) {
-        console.warn('[GAMELOOP] deltaTime NaN, usando 16ms por defecto');
         requestAnimationFrame((ts) => gameLoop(ts, game, context));
         return;
     }
 
-    // ENVOLVER EN TRY-CATCH PARA CAPTURAR ERRORES QUE CONGELEN EL JUEGO
     try {
-        // ============================================
-        // FREEZE FIX MAESTRO: SIEMPRE ejecutar update/draw para TODOS los estados válidos
-        // ============================================
-        // El juego NUNCA debe quedarse sin actualizar/dibujar independientemente del estado
-        // Cada estado tiene su propia lógica de update() y draw() que debe ejecutarse
-        
         const validStates = ['mainMenu', 'characterSelect', 'introStart', 'playing', 'paused', 'gameOver', 'gameCompleted'];
         
-        // Verificar que el estado sea válido
+        // Recuperación de estado inválido
         if (!validStates.includes(game.state)) {
-            console.error('[GAMELOOP] Estado inválido detectado:', game.state, '- Forzando a mainMenu');
             game.state = 'mainMenu';
             game.running = true;
             game.isGameOver = false;
             game.levelCompleted = false;
         }
         
-        // CRÍTICO: Durante 'playing', forzar running = true siempre
+        // Durante 'playing', forzar running = true siempre
         if (game.state === 'playing') {
             game.running = true;
         }
         
-        // CRÍTICO: SIEMPRE ejecutar update y draw para todos los estados válidos
-        // NO depender del flag 'running' para bloquear la actualización
+        // SIEMPRE ejecutar update y draw para todos los estados válidos
         game.update(clampedDeltaTime);
         game.draw(context);
         
-        // Verificar timeout de seguridad para levelTransition (máximo 10 segundos)
+        // Timeout de seguridad para transiciones bloqueadas
         if (game.levelTransitionActive && game.levelTransitionTimer > 10000) {
-            console.warn('[GAMELOOP] levelTransition timeout - forzando finalización');
             game.levelTransitionActive = false;
             game.levelTransitionTimer = 0;
             game.levelTransitionPhase = 0;
         }
         
     } catch (error) {
-        console.error('[GAMELOOP ERROR]', error);
-        console.error('[GAMELOOP ERROR] Stack:', error.stack);
-        console.error('[GAMELOOP ERROR] Estado actual:', game.state);
-        // Intentar recuperar el estado del juego
+        // Recuperación de errores: mantener el loop vivo
         game.running = true;
-        // Si estamos en un estado inválido, volver al menú principal
         if (!['mainMenu', 'introStart', 'playing', 'paused', 'gameOver', 'gameCompleted'].includes(game.state)) {
-            console.error('[GAMELOOP ERROR] Estado inválido, volviendo a mainMenu');
             game.state = 'mainMenu';
         }
     }
 
-    // CRÍTICO: Esta línea SIEMPRE se ejecuta, asegurando que el loop nunca se detenga
+    // El loop NUNCA se detiene
     requestAnimationFrame((ts) => gameLoop(ts, game, context));
 }
 
@@ -13578,37 +13150,30 @@ function gameLoop(timestamp, game, context) {
  */
 function initGame() {
     const canvasData = initCanvas();
-    
-    if (!canvasData) {
-        return;
-    }
+    if (!canvasData) return;
     
     const { context } = canvasData;
-    
     const game = new Game(context, CANVAS_WIDTH, CANVAS_HEIGHT);
     
-    // UI CLEANUP: visibilidad panel controles menú
     // Inicializar visibilidad del panel de controles
     game.updateControlsPanelVisibility();
     
-    // UI: toggle panel de controles (click/teclado)
+    // Toggle del panel de controles HTML
     const btnControls = document.getElementById('btn-controls');
     const controlsPanel = document.getElementById('controls-panel');
     
     function toggleControlsPanel() {
         if (!controlsPanel) return;
-        if (controlsPanel.style.display === 'none' || controlsPanel.style.display === '') {
-            controlsPanel.style.display = 'block';
-        } else {
-            controlsPanel.style.display = 'none';
-        }
+        controlsPanel.style.display = (controlsPanel.style.display === 'none' || controlsPanel.style.display === '') 
+            ? 'block' 
+            : 'none';
     }
     
     if (btnControls && controlsPanel) {
         btnControls.addEventListener('click', toggleControlsPanel);
     }
     
-    // Tecla M para encender/apagar musica
+    // Tecla M: toggle música de fondo
     document.addEventListener('keydown', (event) => {
         if (event.key.toLowerCase() === 'm') {
             if (isMusicPlaying) {
@@ -13617,25 +13182,22 @@ function initGame() {
             } else {
                 bgMusic.play()
                     .then(() => { isMusicPlaying = true; })
-                    .catch(() => {}); // FIX BLOQUEO ESTADO: Silenciar errores de audio
+                    .catch(() => {}); // Silenciar errores de autoplay
             }
-            return;
         }
     });
 
+    // Iniciar el game loop
     requestAnimationFrame((timestamp) => {
         game.lastTime = timestamp;
         gameLoop(timestamp, game, context);
     });
 }
 
-// FIX LOOP: Esperar a que el DOM esté listo antes de inicializar el juego
+// Inicialización al cargar el DOM
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initGame);
 } else {
-    // DOM ya está listo, ejecutar inmediatamente
     initGame();
 }
-
-// FIX SINTAXIS: cierre de bloques faltantes
 
