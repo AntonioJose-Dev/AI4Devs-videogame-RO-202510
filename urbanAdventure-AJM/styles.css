@@ -1,0 +1,298 @@
+/* ============================================
+   ESTILO GENERAL
+   ============================================ */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%);
+    color: #e0e0e0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    line-height: 1.6;
+}
+
+/* ============================================
+   HEADER
+   ============================================ */
+
+header {
+    width: 100%;
+    text-align: center;
+    margin-bottom: 30px;
+    padding-top: 20px;
+}
+
+header h1 {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: #00ffff;
+    text-shadow: 
+        0 0 10px #00ffff,
+        0 0 20px #00ffff,
+        0 0 30px #00aaff,
+        2px 2px 4px rgba(0, 0, 0, 0.8);
+    letter-spacing: 2px;
+    margin-bottom: 10px;
+}
+
+/* ============================================
+   MAIN - LAYOUT PRINCIPAL
+   ============================================ */
+
+main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    width: 100%;
+    max-width: 1200px;
+}
+
+/* ============================================
+   GAME CONTAINER
+   ============================================ */
+
+#gameContainer {
+    background: linear-gradient(145deg, #1e1e2e 0%, #2a2a3e 100%);
+    border: 2px solid #333;
+    border-radius: 8px;
+    padding: 15px;
+    box-shadow: 
+        0 0 20px rgba(0, 170, 255, 0.2),
+        0 4px 15px rgba(0, 0, 0, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    margin-bottom: 30px;
+    position: relative;
+}
+
+/* ============================================
+   CANVAS
+   ============================================ */
+
+#gameCanvas {
+    display: block;
+    width: 1200px;
+    height: 700px;
+    border: 2px solid #555;
+    border-radius: 6px;
+    background: #000;
+    box-shadow: 
+        0 0 25px rgba(0, 170, 255, 0.3),
+        0 0 50px rgba(0, 0, 0, 0.9),
+        inset 0 0 15px rgba(0, 170, 255, 0.15);
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    margin: 0 auto;
+}
+
+/* ============================================
+   HUD CONTAINER
+   ============================================ */
+
+#hudContainer {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    right: 15px;
+    pointer-events: none;
+    z-index: 10;
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    font-weight: bold;
+    color: #00ffff;
+    text-shadow: 
+        0 0 5px #00ffff,
+        0 0 10px #00aaff,
+        2px 2px 4px rgba(0, 0, 0, 0.9);
+}
+
+#hudContainer > * {
+    margin: 5px 0;
+}
+
+/* ============================================
+   CONTROLES
+   ============================================ */
+
+/* UI: panel de controles desplegable */
+#controls-panel {
+    background: rgba(20, 20, 35, 0.85);
+    border: 2px solid #00aaff;
+    border-radius: 8px;
+    padding: 18px 25px;
+    width: 100%;
+    max-width: 700px;
+    margin-bottom: 20px;
+    box-shadow: 
+        0 0 15px rgba(0, 170, 255, 0.3),
+        0 2px 8px rgba(0, 0, 0, 0.4);
+    display: none; /* Empieza oculto */
+}
+
+#controls-panel h2 {
+    color: #00ffff;
+    font-size: 1.4rem;
+    margin-bottom: 12px;
+    text-align: center;
+    text-shadow: 
+        0 0 10px rgba(0, 255, 255, 0.6),
+        0 0 20px rgba(0, 170, 255, 0.4);
+    letter-spacing: 1px;
+}
+
+#btn-controls {
+    cursor: pointer;
+    user-select: none;
+    transition: opacity 0.2s;
+    background: rgba(20, 20, 35, 0.85);
+    border: 2px solid #00aaff;
+    border-radius: 8px;
+    padding: 12px 24px;
+    color: #00ffff;
+    font-size: 1.2rem;
+    font-weight: bold;
+    font-family: 'Courier New', monospace;
+    text-shadow: 
+        0 0 10px rgba(0, 255, 255, 0.6),
+        0 0 20px rgba(0, 170, 255, 0.4);
+    letter-spacing: 1px;
+    margin: 10px auto;
+    display: block;
+    box-shadow: 
+        0 0 15px rgba(0, 170, 255, 0.3),
+        0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+#btn-controls:hover {
+    opacity: 0.8;
+    box-shadow: 
+        0 0 20px rgba(0, 170, 255, 0.5),
+        0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+#controls-panel ul {
+    list-style: none;
+    padding-left: 0;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px 20px;
+}
+
+#controls-panel li {
+    margin: 0;
+    padding-left: 20px;
+    position: relative;
+    font-size: 0.95rem;
+    color: #e0e0e0;
+    line-height: 1.5;
+}
+
+#controls-panel li::before {
+    content: "▶";
+    position: absolute;
+    left: 0;
+    color: #00ffff;
+    font-size: 0.75rem;
+    text-shadow: 0 0 5px #00ffff;
+}
+
+#controls-panel strong {
+    color: #00aaff;
+    font-weight: 600;
+}
+
+@media (max-width: 600px) {
+    #controls-panel ul {
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+}
+
+/* ============================================
+   FOOTER
+   ============================================ */
+
+footer {
+    width: 100%;
+    text-align: center;
+    padding: 20px;
+    margin-top: auto;
+    color: #888;
+    font-size: 0.9rem;
+}
+
+footer p {
+    opacity: 0.7;
+}
+
+/* ============================================
+   RESPONSIVIDAD
+   ============================================ */
+
+@media (max-width: 900px) {
+    header h1 {
+        font-size: 2rem;
+    }
+
+    #gameContainer {
+        padding: 10px;
+    }
+
+    #gameCanvas {
+        width: 100%;
+        max-width: 1200px;
+        height: auto;
+        aspect-ratio: 1200/700;
+    }
+
+    #controls-panel {
+        padding: 15px 20px;
+    }
+
+    #controls-panel h2 {
+        font-size: 1.3rem;
+    }
+
+    #controls-panel li {
+        font-size: 0.95rem;
+    }
+}
+
+@media (max-width: 600px) {
+    body {
+        padding: 10px;
+    }
+
+    header h1 {
+        font-size: 1.6rem;
+        letter-spacing: 1px;
+    }
+
+    #gameContainer {
+        padding: 8px;
+    }
+
+    #controls-panel {
+        padding: 12px 15px;
+    }
+
+    #controls-panel h2 {
+        font-size: 1.1rem;
+    }
+
+    #controls-panel li {
+        font-size: 0.9rem;
+        margin: 10px 0;
+    }
+}
+

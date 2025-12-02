@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Urban Adventure</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <h1>Urban Adventure</h1>
+    </header>
+
+    <main>
+        <!-- Contenedor principal del juego -->
+        <div id="gameContainer">
+            <canvas id="gameCanvas" width="1200" height="700" aria-label="Canvas del juego Urban Adventure"></canvas>
+            <!-- El HUD se puede dibujar sobre el canvas o en un contenedor separado -->
+            <div id="hudContainer" aria-hidden="true"></div>
+        </div>
+
+        <!-- Sección de controles -->
+        <!-- UI CLEANUP: visibilidad panel controles menú -->
+        <!-- UI: panel de controles desplegable -->
+        <button id="btn-controls" style="cursor: pointer;">CONTROLES</button>
+        <section id="controls-panel">
+            <h2>Controles</h2>
+            <ul>
+                <li><strong>Flechas / A/D:</strong> Movimiento</li>
+                <li><strong>Espacio / W / ↑:</strong> Salto</li>
+                <li><strong>↓ / S:</strong> Atravesar plataformas (drop-through)</li>
+                <li><strong>K:</strong> Disparo</li>
+                <li><strong>R:</strong> Reiniciar nivel</li>
+                <li><strong>N:</strong> Siguiente nivel</li>
+                <li><strong>H:</strong> Mostrar/Ocultar ayuda</li>
+            </ul>
+        </section>
+    </main>
+
+    <footer>
+        <!-- UI CLEANUP: footer actualizado -->
+        <p>Urban Adventure – 2025</p>
+    </footer>
+
+    <script src="main.js"></script>
+</body>
+</html>
+
